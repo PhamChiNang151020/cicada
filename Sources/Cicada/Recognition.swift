@@ -807,3 +807,40 @@ final class TeeStream: RecognitionStream, @unchecked Sendable {
         _ = await (a, b)
     }
 }
+
+final class DualStream: RecognitionStream, @unchecked Sendable {
+    let live: RecognitionStream
+    let cloud: RecognitionStream
+    private let converter = PCMConverter()
+    var format: AVAudioFormat { live.format }
+    var results: AsyncThrowingStream<Recognition.Piece, Error> { live.results }
+    var cloudResults: AsyncThrowingStream<Recognition.Piece, Error> { cloud.results }
+
+    init(live: RecognitionStream, cloud: RecognitionStream) {
+        self.live = live
+        self.cloud = cloud
+    }
+
+    func append(_ buffer: AVAudioPCMBuffer) {
+        live.append(buffer)
+        if let converted = converter.convert(buffer, to: cloud.format) {
+            cloud.append(converted)
+        }
+    }
+
+    func finalize(through seconds: Double) async throws {
+        try await live.finalize(through: seconds)
+    }
+
+    func finish() async {
+        async let a: Void = live.finish()
+        async let b: Void = cloud.finish()
+        _ = await (a, b)
+    }
+
+    func cancel() async {
+        async let a: Void = live.cancel()
+        async let b: Void = cloud.cancel()
+        _ = await (a, b)
+    }
+}

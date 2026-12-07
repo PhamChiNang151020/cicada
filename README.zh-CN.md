@@ -122,7 +122,7 @@ Mac 版用到什么功能才要什么权限，拒了也不耽误别的功能：
 
 | 功能 | 填了 Ling key | 不填 key / 退回 |
 |---|---|---|
-| 语音识别、语言识别 | Apple `SpeechAnalyzer` / `SpeechTranscriber`（本机）；macOS 14.4–15 为 `SFSpeechRecognizer`（本机，需开听写） | 同左 |
+| 语音识别、语言识别 | Apple `SpeechAnalyzer` / `SpeechTranscriber`（本机）；macOS 14.4–15 为 `SFSpeechRecognizer`（本机，需开听写）。自建 OpenAI 兼容听写时，可先出本机实时字幕，再用自建服务定稿 | 同左 |
 | 整句翻译 | Ling `Ling-3.1-flash`（可在“设置 › AI 服务”改为 `Ling-3.0-flash`） | Google 翻译 → Apple `Translation`（本机，仅 macOS 26） |
 | 正在说的半句话翻译 | Google 翻译 | 只显示原文，说完换整句翻译 |
 | 实时纪要、会后完整版 | Ling `Ling-3.1-flash` | 不可用 |
@@ -196,8 +196,16 @@ Mac 版只需安装 Xcode Command Line Tools（`xcode-select --install`），无
 
 ```bash
 scripts/build.sh            # 编译开发版 → build/Cicada.app（名为 Cicada Dev，可与正式版同时运行）
+LIVE=1 scripts/build.sh     # 并列安装的 “Cicada Live”（bundle id com.wquguru.cicada.live），ad-hoc 签名
 open build/Cicada.app
 scripts/package.sh          # 打包正式版 DMG、zip 和 SHA-256 校验值
+```
+
+`LIVE=1` 不改动正式版 bundle id，可与正式版同时安装。从正式版复制偏好和本地数据：
+
+```bash
+defaults export com.wquguru.cicada - | defaults import com.wquguru.cicada.live -
+cp -R "$HOME/Library/Application Support/LiveSubs" "$HOME/Library/Application Support/LiveSubs Live"
 ```
 
 代码架构见 [AGENTS.md](AGENTS.md)，官网源码在 `site/`（由 `scripts/site.py` 生成），更新记录见 [CHANGELOG.md](CHANGELOG.md) 或[官网更新日志](https://cicada.indaloop.app/changelog/)。

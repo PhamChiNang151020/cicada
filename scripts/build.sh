@@ -22,7 +22,16 @@ cp -R Resources/zh-Hans.lproj "$APP/Contents/Resources/zh-Hant.lproj"
 
 PLIST="$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $(tr -d '[:space:]' < VERSION)" "$PLIST"
-if [[ "${RELEASE:-}" != 1 ]]; then
+if [[ "${LIVE:-}" == 1 && "${RELEASE:-}" == 1 ]]; then
+  echo "LIVE=1 and RELEASE=1 cannot be used together" >&2
+  exit 1
+fi
+if [[ "${LIVE:-}" == 1 ]]; then
+  /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.wquguru.cicada.live" \
+    -c "Set :CFBundleName Cicada Live" -c "Set :CFBundleDisplayName Cicada Live" "$PLIST"
+  sed -i '' -E 's/^(CFBundle(Display)?Name = ")([^"]*)";/\1\3 Live";/' \
+    "$APP"/Contents/Resources/*.lproj/InfoPlist.strings
+elif [[ "${RELEASE:-}" != 1 ]]; then
   STAMP="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo local) @ $(git rev-parse --short HEAD 2>/dev/null || echo none)"
   [[ -n "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]] && STAMP+="+"
   /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.wquguru.cicada.dev" \
@@ -36,7 +45,7 @@ if [[ -n "${BUILD_NUMBER:-}" ]]; then
 fi
 
 ICON_FLAGS=()
-[[ "${RELEASE:-}" == 1 ]] || ICON_FLAGS=(--dev)
+[[ "${RELEASE:-}" == 1 || "${LIVE:-}" == 1 ]] || ICON_FLAGS=(--dev)
 "$HOST_BIN/CicadaIcon" ${ICON_FLAGS[@]+"${ICON_FLAGS[@]}"} "$ICONSET"
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 

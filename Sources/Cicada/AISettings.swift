@@ -412,6 +412,9 @@ struct AISettingsView: View {
                     model.applyAIService()
                 }
                 localNetworkNote(settings.aiCustomHearBase)
+                Toggle("说话时先出本机字幕", isOn: $settings.hearLivePreview)
+                Text("定稿仍用自建识别；下一场会议起生效。")
+                    .font(.system(size: 11)).foregroundStyle(Palette.tertiary)
                 if hearModel.isEmpty {
                     Text("填上模型才会用它识别。").font(.system(size: 12)).foregroundStyle(Palette.warn)
                 } else if let line = ling.aiCheck.hearLine(host: host, model: hearModel) {

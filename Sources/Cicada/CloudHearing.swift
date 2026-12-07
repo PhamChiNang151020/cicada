@@ -7,6 +7,12 @@ struct CloudHeard: Equatable, Sendable {
     var translation: String?
 }
 
+enum HearLive {
+    static func clearsDraft(volatileStart: Double, cloudEnd: Double) -> Bool {
+        volatileStart < cloudEnd - 0.25
+    }
+}
+
 enum CloudHearing {
     static func prompt(target: String, hint: String?, names: [String]) -> String {
         var p = "You transcribe and interpret meeting audio into \(TranslationService.englishName(target)). "

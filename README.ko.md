@@ -122,7 +122,7 @@ Mac 버전은 필요한 기능을 쓸 때만 권한을 요청하며, 거부해�
 
 | 기능 | Ling 키 사용 시 | 키 없음 / 대체 작동 시 |
 |---|---|---|
-| 음성 인식, 언어 감지 | Apple `SpeechAnalyzer` / `SpeechTranscriber`(기기 내); macOS 14.4–15는 `SFSpeechRecognizer`(기기 내, 받아쓰기 켜야 함) | 왼쪽과 같음 |
+| 음성 인식, 언어 감지 | Apple `SpeechAnalyzer` / `SpeechTranscriber`(기기 내); macOS 14.4–15는 `SFSpeechRecognizer`(기기 내, 받아쓰기 켜야 함). 자체 OpenAI 호환 청취를 쓰면 기기 내 실시간 자막을 먼저 보여 주고, 서비스가 확정합니다 | 왼쪽과 같음 |
 | 끝난 문장 번역 | Ling `Ling-3.1-flash`("설정 › AI 서비스"에서 `Ling-3.0-flash`로 변경 가능) | Google 번역 → Apple `Translation`(기기 내, macOS 26 전용) |
 | 말하는 중인 문장 번역 | Google 번역 | 원문만 표시, 말이 끝나면 전체 문장 번역으로 교체 |
 | 실시간 회의록, 회의 후 전체본 | Ling `Ling-3.1-flash` | 사용 불가 |
@@ -196,8 +196,16 @@ Mac 버전은 Xcode Command Line Tools(`xcode-select --install`)만 설치하면
 
 ```bash
 scripts/build.sh            # 개발 버전 빌드 → build/Cicada.app (이름은 Cicada Dev, 정식 버전과 동시 실행 가능)
+LIVE=1 scripts/build.sh     # 나란히 설치하는 "Cicada Live"(bundle id com.wquguru.cicada.live), ad-hoc 서명
 open build/Cicada.app
 scripts/package.sh          # 정식 버전 DMG, zip 및 SHA-256 체크섬 패키징
+```
+
+`LIVE=1`은 정식 bundle id를 바꾸지 않으며 정식 버전 옆에 설치할 수 있습니다. 정식 버전의 설정과 로컬 데이터를 복사하려면:
+
+```bash
+defaults export com.wquguru.cicada - | defaults import com.wquguru.cicada.live -
+cp -R "$HOME/Library/Application Support/LiveSubs" "$HOME/Library/Application Support/LiveSubs Live"
 ```
 
 코드 아키텍처는 [AGENTS.md](AGENTS.md)에 있으며, 웹사이트 소스는 `site/`(`scripts/site.py`로 생성)에 있고, 업데이트 내역은 [CHANGELOG.md](CHANGELOG.md) 또는 [웹사이트 변경 로그](https://cicada.indaloop.app/ko/changelog/)에서 볼 수 있습니다.

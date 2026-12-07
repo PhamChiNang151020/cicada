@@ -106,4 +106,11 @@ struct CloudHearingTests {
         #expect(CloudHearing.transcript("  ", reported: nil, hint: nil, target: "en", seconds: 1) == nil)
         #expect(CloudHearing.transcript("嗯。", reported: nil, hint: nil, target: "en", seconds: 1) == nil)
     }
+
+    @Test func livePreviewClearsCoveredDraftOnly() {
+        #expect(HearLive.clearsDraft(volatileStart: 1.0, cloudEnd: 2.0))
+        #expect(HearLive.clearsDraft(volatileStart: 1.7, cloudEnd: 2.0))
+        #expect(!HearLive.clearsDraft(volatileStart: 2.0, cloudEnd: 2.0))
+        #expect(!HearLive.clearsDraft(volatileStart: 2.5, cloudEnd: 2.0))
+    }
 }

@@ -122,7 +122,7 @@ Mac 版は使う機能に必要な権限だけを求め、拒否してもほか�
 
 | 機能 | Ling のキーあり | キーなし / フォールバック |
 |---|---|---|
-| 音声認識・言語の検出 | Apple `SpeechAnalyzer` / `SpeechTranscriber`（端末内）。macOS 14.4〜15 は `SFSpeechRecognizer`（端末内、音声入力が必要） | 左と同じ |
+| 音声認識・言語の検出 | Apple `SpeechAnalyzer` / `SpeechTranscriber`（端末内）。macOS 14.4〜15 は `SFSpeechRecognizer`（端末内、音声入力が必要）。自前の OpenAI 互換聴き取りでは、まず端末内のライブ字幕を出し、サービス側で確定できる | 左と同じ |
 | 文全体の翻訳 | Ling `Ling-3.1-flash`（「設定 › AI サービス」で `Ling-3.0-flash` に変更可） | Google 翻訳 → Apple `Translation`（端末内、macOS 26 のみ） |
 | 話している途中の翻訳 | Google 翻訳 | 原文のみ表示し、話し終えたら文全体の翻訳に切り替え |
 | リアルタイムのメモ・会議後の完全版 | Ling `Ling-3.1-flash` | 利用不可 |
@@ -195,9 +195,17 @@ defaults delete com.wquguru.cicada
 Mac 版は Xcode Command Line Tools（`xcode-select --install`）を入れるだけでよく、サードパーティの依存関係はありません。macOS 27 で `SwiftUIMacros` が見つからないエラーが出る場合は、完全版の Xcode をインストールして `sudo xcode-select -s /Applications/Xcode.app` を実行してください。ほかのプラットフォームのビルドについては [windows/README.md](windows/README.md)、[linux/README.md](linux/README.md)、[android/README.md](android/README.md) をご覧ください。
 
 ```bash
-scripts/build.sh            # 编译开发版 → build/Cicada.app（名为 Cicada Dev，可与正式版同时运行）
+scripts/build.sh            # 開発版 → build/Cicada.app（「Cicada Dev」、製品版と同時に使える）
+LIVE=1 scripts/build.sh     # 併設用「Cicada Live」（bundle id com.wquguru.cicada.live）、ad-hoc 署名
 open build/Cicada.app
-scripts/package.sh          # 打包正式版 DMG、zip 和 SHA-256 校验值
+scripts/package.sh          # 製品版の DMG、zip、SHA-256 をパッケージ
+```
+
+`LIVE=1` は製品版の bundle id を変えず、並べてインストールできます。製品版の設定とローカルデータをコピーするには：
+
+```bash
+defaults export com.wquguru.cicada - | defaults import com.wquguru.cicada.live -
+cp -R "$HOME/Library/Application Support/LiveSubs" "$HOME/Library/Application Support/LiveSubs Live"
 ```
 
 コードの設計は [AGENTS.md](AGENTS.md) を参照してください。公式サイトのソースは `site/` にあり（`scripts/site.py` で生成）、更新履歴は [CHANGELOG.md](CHANGELOG.md) または[公式サイトの更新履歴](https://cicada.indaloop.app/changelog/)にあります。

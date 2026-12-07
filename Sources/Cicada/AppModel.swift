@@ -2178,6 +2178,7 @@ final class AppModel: ObservableObject {
         case "aiCustomHearModel": settings.aiCustomHearModel = arg; applyAIService()
         case "aiCustomHearBase": settings.aiCustomHearBase = arg; applyAIService()
         case "aiCustomRecognize": settings.aiCustomRecognize = arg == "on"; applyAIService()
+        case "hearLivePreview": settings.hearLivePreview = arg != "off"
         case "aiCustomOnly": settings.aiCustomOnly = arg == "on"; applyAIService()
         case "subtitles": setSubtitles(arg)
         case "meetingSubtitles": setSubtitles(arg, meetingOnly: true)

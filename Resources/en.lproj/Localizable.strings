@@ -160,6 +160,8 @@
 "会议的声音会发到 %@；连不上时用本机" = "Meeting audio goes to %@; this Mac takes over if it can't be reached";
 "更快，不花钱，声音不出这台 Mac" = "Faster, free, and audio never leaves this Mac";
 "需支持 /audio/transcriptions，例如 Qwen3-ASR、Whisper。下一场会议起生效。" = "Needs /audio/transcriptions, e.g. Qwen3-ASR or Whisper. Takes effect from the next meeting.";
+"说话时先出本机字幕" = "Show on-device captions while speaking";
+"定稿仍用自建识别；下一场会议起生效。" = "Your service still finalizes the text; takes effect from the next meeting.";
 "填上模型才会用它识别。" = "Add a model to recognize with it.";
 "例如 qwen3-asr" = "e.g. qwen3-asr";
 "听一秒音频 %@ 秒" = "One second of audio in %@ s";

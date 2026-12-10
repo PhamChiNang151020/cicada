@@ -77,8 +77,19 @@ final class OverlayController {
 
     // MARK: Content
 
+    struct Bubble: Equatable {
+        enum Side: Equatable { case source, translation }
+        var id: String
+        var text: String
+        var lang: String
+        var side: Side
+        var live: Bool = false
+    }
+
     func setSubtitle(source: String, translation: String) {
-        let changed = source != view.source || translation != view.translation
+        let changed = source != view.source || translation != view.translation || view.chat
+        view.chat = false
+        view.bubbles = []
         view.source = source
         view.translation = translation
         let lines = view.neededLines(barWidth: width)
@@ -93,8 +104,25 @@ final class OverlayController {
         }
     }
 
+    func setChat(_ bubbles: [Bubble]) {
+        let changed = bubbles != view.bubbles || !view.chat
+        view.chat = true
+        view.bubbles = bubbles
+        view.source = ""
+        view.translation = ""
+        view.isStatus = false
+        if view.dragMode == nil { layout() }
+        view.needsDisplay = true
+        if changed && !bubbles.isEmpty {
+            lastContentAt = Date()
+            expand()
+        }
+    }
+
     func setStatus(_ text: String) {
-        guard view.source.isEmpty && view.translation.isEmpty || view.isStatus else { return }
+        guard (view.chat ? view.bubbles.isEmpty : view.source.isEmpty && view.translation.isEmpty) || view.isStatus else { return }
+        view.chat = false
+        view.bubbles = []
         view.source = ""
         view.translation = text
         view.isStatus = true
@@ -250,7 +278,7 @@ final class OverlayController {
 
     // MARK: Geometry
 
-    private var barHeight: CGFloat { view.barHeight(fontSize: fontSize) }
+    private var barHeight: CGFloat { view.barHeight(fontSize: fontSize, barWidth: width) }
 
     private func layout() {
         view.fontSize = fontSize
@@ -412,8 +440,8 @@ final class OverlayController {
             let maxW = min(1800, sf.width - 16)
             width = max(420, min(maxW, dragStartWidth + dx))
             fontSize = max(18, min(48, (dragStartFont * width / dragStartWidth).rounded()))
-            let top = dragStartOrigin.y + view.barHeight(fontSize: dragStartFont)
-            origin = NSPoint(x: dragStartOrigin.x, y: top - view.barHeight(fontSize: fontSize))
+            let top = dragStartOrigin.y + view.barHeight(fontSize: dragStartFont, barWidth: dragStartWidth)
+            origin = NSPoint(x: dragStartOrigin.x, y: top - view.barHeight(fontSize: fontSize, barWidth: width))
         } else {
             var x = dragStartOrigin.x + dx
             let y = dragStartOrigin.y + dy
@@ -451,6 +479,8 @@ final class OverlayView: NSView {
     var source = ""
     var translation = ""
     var isStatus = false
+    var chat = false
+    var bubbles: [OverlayController.Bubble] = []
     var speaking: OverlayController.Speaking?
     var alert: String?
     var fontSize: CGFloat = 28
@@ -463,6 +493,11 @@ final class OverlayView: NSView {
 
     private let orange = NSColor(srgbRed: 1.0, green: 0.71, blue: 0.62, alpha: 1)
     private let accent = NSColor(srgbRed: 0.91, green: 0.33, blue: 0.17, alpha: 1)
+    private let chatSrcFill = NSColor.white
+    private let chatDstFill = NSColor(srgbRed: 0.88, green: 0.90, blue: 0.98, alpha: 1)
+    private let chatSrcInk = NSColor(srgbRed: 0.08, green: 0.09, blue: 0.11, alpha: 1)
+    private let chatDstInk = NSColor(srgbRed: 0.22, green: 0.26, blue: 0.42, alpha: 1)
+    private let chatLabel = NSColor(srgbRed: 0.75, green: 0.78, blue: 0.84, alpha: 1)
 
     override var isFlipped: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -474,17 +509,45 @@ final class OverlayView: NSView {
     private func transFont(_ fs: CGFloat) -> NSFont { .systemFont(ofSize: fs, weight: .semibold) }
     private func speakFont(_ fs: CGFloat) -> NSFont { .systemFont(ofSize: max(14, fs * 0.78), weight: .semibold) }
     private func alertFont(_ fs: CGFloat) -> NSFont { .systemFont(ofSize: max(11, fs * 0.46), weight: .semibold) }
+    private func bubbleFont(_ fs: CGFloat) -> NSFont { .systemFont(ofSize: max(12, fs * 0.46), weight: .medium) }
+    private func bubbleLabelFont(_ fs: CGFloat) -> NSFont { .systemFont(ofSize: max(9, fs * 0.32), weight: .semibold) }
     private func alertHeight(_ fs: CGFloat) -> CGFloat { ceil(line(alertFont(fs)) + 6 * k(fs)) }
     private func line(_ f: NSFont) -> CGFloat { ceil(f.ascender - f.descender + f.leading) * 1.18 }
 
-    func barHeight(fontSize fs: CGFloat) -> CGFloat {
+    func barHeight(fontSize fs: CGFloat, barWidth: CGFloat? = nil) -> CGFloat {
         let pad = 14 * k(fs)
-        var h = pad * 2 + line(srcFont(fs)) + 6 * k(fs) + line(transFont(fs)) * CGFloat(transLines)
+        var h: CGFloat
+        if chat {
+            let contentW = max(120, (barWidth ?? max(bounds.width - 2 * OverlayController.margin, 0)) - 2 * 22 * k(fs))
+            h = pad * 2 + chatStackHeight(fontSize: fs, width: contentW)
+            if bubbles.isEmpty { h = pad * 2 + line(bubbleFont(fs)) }
+        } else {
+            h = pad * 2 + line(srcFont(fs)) + 6 * k(fs) + line(transFont(fs)) * CGFloat(transLines)
+        }
         if alert != nil { h += alertHeight(fs) + 8 * k(fs) }
         if speaking != nil {
             h += 12 * k(fs) + line(srcFont(fs)) + line(speakFont(fs)) * 2
         }
         return ceil(h)
+    }
+
+    private func chatStackHeight(fontSize fs: CGFloat, width: CGFloat) -> CGFloat {
+        guard !bubbles.isEmpty else { return 0 }
+        var total: CGFloat = 0
+        for (i, b) in bubbles.enumerated() {
+            total += bubbleHeight(b, fontSize: fs, width: width)
+            if i + 1 < bubbles.count { total += 8 * k(fs) }
+        }
+        return total
+    }
+
+    private func bubbleHeight(_ b: OverlayController.Bubble, fontSize fs: CGFloat, width: CGFloat) -> CGFloat {
+        let labelH = line(bubbleLabelFont(fs))
+        let padY = 8 * k(fs)
+        let textW = max(40, width * 0.72 - 2 * 10 * k(fs))
+        let attrs: [NSAttributedString.Key: Any] = [.font: bubbleFont(fs)]
+        let textH = min(line(bubbleFont(fs)) * 3, height(of: b.text, attrs: attrs, width: textW))
+        return labelH + 3 * k(fs) + textH + padY * 2
     }
 
     private var barRect: NSRect { bounds.insetBy(dx: OverlayController.margin, dy: OverlayController.margin) }
@@ -568,11 +631,15 @@ final class OverlayView: NSView {
             y -= h + 8 * k(fs)
         }
 
-        let srcText = isStatus ? "" : source
-        draw(srcText, font: srcFont(fs), color: NSColor.white.withAlphaComponent(0.62), maxLines: 1)
-        y -= 6 * k(fs)
-        draw(translation, font: transFont(fs),
-             color: isStatus ? NSColor.white.withAlphaComponent(0.7) : .white, maxLines: transLines)
+        if chat, !isStatus {
+            drawChat(in: inner, y: &y, fontSize: fs)
+        } else {
+            let srcText = isStatus ? "" : source
+            draw(srcText, font: srcFont(fs), color: NSColor.white.withAlphaComponent(0.62), maxLines: 1)
+            y -= 6 * k(fs)
+            draw(translation, font: transFont(fs),
+                 color: isStatus ? NSColor.white.withAlphaComponent(0.7) : .white, maxLines: transLines)
+        }
 
         if let s = speaking {
             y -= 12 * k(fs)
@@ -616,6 +683,53 @@ final class OverlayView: NSView {
         let attrs: [NSAttributedString.Key: Any] = [.font: transFont(fs)]
         let w = barWidth - 2 * 26 * k(fs)
         return height(of: translation, attrs: attrs, width: w) > line(transFont(fs)) * 1.3 ? 2 : 1
+    }
+
+    private func drawChat(in inner: NSRect, y: inout CGFloat, fontSize fs: CGFloat) {
+        let gap = 8 * k(fs)
+        let maxBubbleW = inner.width * 0.72
+        let labelFont = bubbleLabelFont(fs)
+        let textFont = bubbleFont(fs)
+        let padX = 10 * k(fs)
+        let padY = 8 * k(fs)
+        let radius = 12 * k(fs)
+
+        for b in bubbles {
+            let label = "\(languageFlag(b.lang))  \(languageBadgeName(b.lang))"
+            let labelAttrs: [NSAttributedString.Key: Any] = [
+                .font: labelFont,
+                .foregroundColor: chatLabel,
+            ]
+            let labelSize = (label as NSString).size(withAttributes: labelAttrs)
+            let textAttrs: [NSAttributedString.Key: Any] = [
+                .font: textFont,
+                .foregroundColor: b.side == .source ? chatSrcInk : chatDstInk,
+            ]
+            let textW = max(40, maxBubbleW - 2 * padX)
+            let rawH = height(of: b.text, attrs: textAttrs, width: textW)
+            let maxTextH = line(textFont) * 3
+            let textH = min(maxTextH, rawH)
+            let fitted = fitTail(b.text, attrs: textAttrs, width: textW, maxHeight: textH + 1)
+            let fittedSize = (fitted as NSString).boundingRect(
+                with: NSSize(width: textW, height: textH + 1),
+                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                attributes: textAttrs
+            ).size
+            let bubbleW = min(maxBubbleW, max(ceil(fittedSize.width) + 2 * padX, 48))
+            let bubbleH = ceil(fittedSize.height) + 2 * padY
+            let blockH = labelSize.height + 3 * k(fs) + bubbleH
+            let left = b.side == .source
+            let bubbleX = left ? inner.minX : inner.maxX - bubbleW
+            let labelX = left ? bubbleX : bubbleX + bubbleW - labelSize.width
+            let top = y
+            (label as NSString).draw(at: NSPoint(x: labelX, y: top - labelSize.height), withAttributes: labelAttrs)
+            let bubbleRect = NSRect(x: bubbleX, y: top - blockH, width: bubbleW, height: bubbleH)
+            (b.side == .source ? chatSrcFill : chatDstFill).withAlphaComponent(b.live ? 0.92 : 1).setFill()
+            NSBezierPath(roundedRect: bubbleRect, xRadius: radius, yRadius: radius).fill()
+            let textRect = bubbleRect.insetBy(dx: padX, dy: padY)
+            (fitted as NSString).draw(with: textRect, options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: textAttrs)
+            y -= blockH + gap
+        }
     }
 
     private func height(of s: String, attrs: [NSAttributedString.Key: Any], width: CGFloat) -> CGFloat {

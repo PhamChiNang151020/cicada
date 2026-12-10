@@ -16,6 +16,8 @@ enum Palette {
     static let fill = Color(red: 0.949, green: 0.953, blue: 0.961)
     static let raised = Color(red: 0.961, green: 0.965, blue: 0.973)
     static let accentWash = Color(red: 1.0, green: 0.98, blue: 0.973)
+    static let chatDst = Color(red: 0.88, green: 0.90, blue: 0.98)
+    static let chatDstInk = Color(red: 0.22, green: 0.26, blue: 0.42)
     static let ok = Color(red: 0.122, green: 0.478, blue: 0.271)
     static let okPale = Color(red: 0.906, green: 0.961, blue: 0.925)
     static let error = Color(red: 0.706, green: 0.137, blue: 0.094)

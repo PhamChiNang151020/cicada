@@ -748,6 +748,7 @@ final class AppModel: ObservableObject {
         if wasOff && subtitles != "original" { listen.translationResumed() }
         debugLog("subtitles=\(subtitles) meetingOnly=\(meetingOnly)")
         objectWillChange.send()
+        overlayLayoutChanged()
     }
 
     func setNotesLanguage(_ choice: String, meetingOnly: Bool = false) {
@@ -1488,6 +1489,7 @@ final class AppModel: ObservableObject {
         if let i = heldRoom.firstIndex(where: { $0.id == segID }) { heldRoom[i].seg.translation = text }
         guard let line = lineForSegment[segID], !refinedLines.contains(line) else { return }
         store.setTranslation(lineID: line, text)
+        if settings.displayMode == "bar", settings.transcriptLayout == "chat" { overlayLayoutChanged() }
     }
 
     private func trackRefining(_ seg: Segment, line: String) {
@@ -1539,10 +1541,54 @@ final class AppModel: ObservableObject {
         liveSource = visible
         liveTranslation = dst
         if !src.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { heardSpeech(); heardWords() }
+        refreshOverlayContent(visible: visible, dst: dst)
+    }
+
+    func overlayLayoutChanged() {
+        let room = !liveRoom.src.isEmpty && (liveMain.src.isEmpty || liveRoom.at > liveMain.at)
+        let (visible, dst) = room ? (liveRoom.src, liveRoom.dst) : (liveMain.src, liveMain.dst)
+        refreshOverlayContent(visible: visible, dst: dst)
+    }
+
+    private func refreshOverlayContent(visible: String? = nil, dst: String? = nil) {
         guard settings.displayMode == "bar" else { return }
+        let room = !liveRoom.src.isEmpty && (liveMain.src.isEmpty || liveRoom.at > liveMain.at)
+        let src = visible ?? (room ? liveRoom.src : liveMain.src)
+        let translation = dst ?? (room ? liveRoom.dst : liveMain.dst)
         overlay.clearStatus()
-        let shown = displayed(visible, dst)
-        overlay.setSubtitle(source: shown.source, translation: shown.translation)
+        if settings.transcriptLayout == "chat" {
+            overlay.setChat(overlayBubbles(liveSrc: src, liveDst: translation))
+        } else {
+            let shown = displayed(src, translation)
+            overlay.setSubtitle(source: shown.source, translation: shown.translation)
+        }
+    }
+
+    private func overlayBubbles(liveSrc: String, liveDst: String) -> [OverlayController.Bubble] {
+        let recent = Array((store.liveID.flatMap { store.session($0)?.lines } ?? []).suffix(3))
+        var out: [OverlayController.Bubble] = []
+        let mode = subtitles
+        for l in recent {
+            let src = l.shown
+            if mode != "translation", !src.isEmpty {
+                out.append(.init(id: "\(l.id)-src", text: src, lang: l.srcLang, side: .source))
+            }
+            if mode != "original", let dst = l.dst, !dst.isEmpty, dst != l.src, dst != src {
+                out.append(.init(id: "\(l.id)-dst", text: dst, lang: l.dstLang, side: .translation))
+            }
+        }
+        let showLive = TranscriptPartial.shows(liveSrc, live: true, after: recent.last?.src)
+        if showLive {
+            let srcLang = listen.activeLang?.code ?? meetingLanguage(store.liveID) ?? recent.last?.srcLang ?? "en"
+            let dstLang = listen.resolvedTarget
+            if mode != "translation", !liveSrc.isEmpty {
+                out.append(.init(id: "live-src", text: liveSrc, lang: srcLang, side: .source, live: true))
+            }
+            if mode != "original", !liveDst.isEmpty, liveDst != liveSrc {
+                out.append(.init(id: "live-dst", text: liveDst, lang: dstLang, side: .translation, live: true))
+            }
+        }
+        return out
     }
 
     private func recordHeard(_ seg: Segment, duration: Double) {
@@ -1615,6 +1661,7 @@ final class AppModel: ObservableObject {
         listen.join(seg.id, into: prev.seg.id, text: text)
         contentLog("JOIN \(prev.line) += \(seg.text)")
         heardWords()
+        if settings.displayMode == "bar", settings.transcriptLayout == "chat" { overlayLayoutChanged() }
     }
 
     private func appendHeard(_ seg: Segment, t: Double, translation: String? = nil, tag: Bool = false) {
@@ -1634,6 +1681,7 @@ final class AppModel: ObservableObject {
             speakers.tag(lineID: id, samples: samples) { [weak self] in self?.voicePending.remove(id) }
         }
         heardWords()
+        if settings.displayMode == "bar", settings.transcriptLayout == "chat" { overlayLayoutChanged() }
     }
 
     private func recordSaid(_ src: String, _ dst: String, from: String, to: String, secondsAgo: Double) {

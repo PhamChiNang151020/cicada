@@ -81,6 +81,9 @@ final class AppSettings: ObservableObject {
     @Published var displayMode: String {
         didSet { save() }
     }
+    @Published var transcriptLayout: String {
+        didSet { save() }
+    }
     @Published var speakVoices: [String: String] {
         didSet { save() }
     }
@@ -261,6 +264,7 @@ final class AppSettings: ObservableObject {
         aiCustomNotesOwn = defaults.bool(forKey: "aiCustomNotesOwn")
         aiCustomNotesBase = defaults.string(forKey: "aiCustomNotesBase") ?? ""
         displayMode = defaults.string(forKey: "displayMode") ?? "notes"
+        transcriptLayout = defaults.string(forKey: "transcriptLayout") == "stack" ? "stack" : "chat"
         speakVoices = defaults.dictionary(forKey: "speakVoices") as? [String: String] ?? [:]
         endWithApp = defaults.object(forKey: "endWithApp") as? Bool ?? true
         showInDock = defaults.object(forKey: "showInDock") as? Bool ?? true
@@ -325,6 +329,7 @@ final class AppSettings: ObservableObject {
         defaults.set(aiCustomNotesOwn, forKey: "aiCustomNotesOwn")
         defaults.set(aiCustomNotesBase, forKey: "aiCustomNotesBase")
         defaults.set(displayMode, forKey: "displayMode")
+        defaults.set(transcriptLayout, forKey: "transcriptLayout")
         defaults.set(speakVoices, forKey: "speakVoices")
         defaults.set(endWithApp, forKey: "endWithApp")
         defaults.set(showInDock, forKey: "showInDock")

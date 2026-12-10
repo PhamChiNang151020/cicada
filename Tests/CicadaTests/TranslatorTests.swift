@@ -100,6 +100,19 @@ import Testing
     }
 }
 
+@Suite struct LingTranslateSkipTests {
+    @Test func transcriptionOnlyCustomIsSkipped() {
+        #expect(!TranslationService.lingCanTranslate(provider: .custom, base: URL(string: "http://127.0.0.1:8178/v1/"),
+                                                     textModel: "", failure: nil))
+        #expect(!TranslationService.lingCanTranslate(provider: .custom, base: URL(string: "http://127.0.0.1:8178/v1/"),
+                                                     textModel: "whisper", failure: .noModel))
+        #expect(TranslationService.lingCanTranslate(provider: .custom, base: URL(string: "http://127.0.0.1:8080/v1/"),
+                                                    textModel: "qwen", failure: nil))
+        #expect(TranslationService.lingCanTranslate(provider: .ling, base: AIProvider.ling.base,
+                                                    textModel: "Ling-3.1-flash", failure: nil))
+    }
+}
+
 @MainActor @Suite struct GoogleOffTests {
     @Test func partialLinesShowTheOriginalWithoutAskingGoogle() async {
         let t = TranslationService(ling: LingClient())

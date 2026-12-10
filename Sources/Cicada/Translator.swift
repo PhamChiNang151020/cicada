@@ -98,7 +98,22 @@ final class TranslationService {
     var proxyHint: (() async -> AICheck.ProxyHint)?
     private var lastUnreachableTry = Date.distantPast
 
+    static func lingCanTranslate(provider: AIProvider.Kind, base: URL?, textModel: String,
+                                 failure: AICheck.Reason?) -> Bool {
+        if provider == .custom {
+            if base == nil { return false }
+            if textModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
+        }
+        switch failure {
+        case .noModel?, .badAddress?, .invalidKey?, .mgmtKey?, .noCredit?: return false
+        case .unreachable?, .busy?, .serverError?, .noJSON?, nil: return true
+        }
+    }
+
     private func lingWorthTrying() -> Bool {
+        let c = ling.config()
+        guard Self.lingCanTranslate(provider: c.provider.id, base: c.base, textModel: c.textModel,
+                                    failure: ling.aiCheck.failure?.reason) else { return false }
         guard ling.aiCheck.failure?.reason == .unreachable else { return true }
         guard Date().timeIntervalSince(lastUnreachableTry) >= 15 else { return false }
         lastUnreachableTry = Date()
@@ -192,14 +207,15 @@ final class TranslationService {
         } else {
             trace?.attempts.append(.init(provider: "google", seconds: 0, failure: google.down ? "down" : "rateLimited"))
         }
-        if kind == .draft { return nil }
         let started = Date()
         if let out = await viaApple(text, source: source, target: target) {
             trace?.attempts.append(.init(provider: "apple", seconds: Date().timeIntervalSince(started), failure: nil))
             debugLog("translate via=apple kind=\(kind)")
             return out
         }
-        trace?.attempts.append(.init(provider: "apple", seconds: Date().timeIntervalSince(started), failure: "unavailable"))
+        if kind != .draft {
+            trace?.attempts.append(.init(provider: "apple", seconds: Date().timeIntervalSince(started), failure: "unavailable"))
+        }
         return nil
     }
 

@@ -773,7 +773,7 @@ struct OnboardingNotesTeaser: View {
 
     var body: some View {
         if ling.hasKey {
-            Text("字幕条可任意拖动，拖拽右下角可调整大小。").font(.system(size: 12)).foregroundStyle(Palette.secondary)
+            Text("用拖动手柄挪字幕条，拖拽右下角可调整大小。").font(.system(size: 12)).foregroundStyle(Palette.secondary)
         } else if Recognition.cloudOnly {
             Text("先在上一步接上 Ling key，示例会议才能识别出实时字幕。").font(.system(size: 12)).foregroundStyle(Palette.accentInk)
         } else {

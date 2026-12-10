@@ -1464,6 +1464,7 @@ final class ListenEngine {
     private func translateVolatile() {
         let text = shownDraft
         guard isRunning, !translationOff(), !volatileInFlight, text.count >= 2, text != lastVolatileSent else { return }
+        guard Date().timeIntervalSince(volatileChangedAt) >= 0.35 else { return }
         let epoch = volatileEpoch
         let source = activeLang?.code ?? "auto"
         lastVolatileSent = text
@@ -1472,9 +1473,12 @@ final class ListenEngine {
             guard let self else { return }
             let out = await self.translate(text, source: source, kind: .draft)
             self.volatileInFlight = false
-            guard let out, self.isRunning, epoch == self.volatileEpoch else { return }
-            self.volatileTranslation = out
-            self.renderSubtitles()
+            guard self.isRunning, epoch == self.volatileEpoch else { return }
+            if let out, out != self.volatileTranslation {
+                self.volatileTranslation = out
+                self.renderSubtitles()
+            }
+            if self.shownDraft != self.lastVolatileSent { self.translateVolatile() }
         }
     }
 

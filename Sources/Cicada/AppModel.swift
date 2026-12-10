@@ -1592,7 +1592,7 @@ final class AppModel: ObservableObject {
     }
 
     private func overlayBubbles(liveDraft: String, liveDst: String) -> [OverlayController.Bubble] {
-        let recent = Array((store.liveID.flatMap { store.session($0)?.lines } ?? []).suffix(3))
+        let recent = Array((store.liveID.flatMap { store.session($0)?.lines } ?? []).suffix(1))
         var out: [OverlayController.Bubble] = []
         let mode = subtitles
         for l in recent {

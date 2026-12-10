@@ -1105,43 +1105,15 @@ struct MainWindowView: View {
     }
 
     @ViewBuilder private var liveNow: some View {
-        let draft = model.liveDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        let draftDst = model.liveDraftTranslation.trimmingCharacters(in: .whitespacesAndNewlines)
-        let src = model.liveSource.trimmingCharacters(in: .whitespacesAndNewlines)
-        let chat = settings.transcriptLayout != "stack"
-        let showText = chat ? (!draft.isEmpty || !draftDst.isEmpty) : !src.isEmpty
-        if showText || !model.languageAsk.isEmpty || model.modelFetch != nil || model.cloud.listening || model.cloud.back != nil {
+        if !model.languageAsk.isEmpty || model.modelFetch != nil || model.cloud.listening || model.cloud.back != nil
+            || model.languageNotInstalled || model.modelBlocked {
             HStack(alignment: .top, spacing: 14) {
                 HStack(spacing: 6) {
                     BreathingDot(size: 6)
                     Text("此刻").font(.system(size: 11, weight: .bold)).foregroundStyle(Palette.accentInk)
                 }
                 .frame(width: 52, alignment: .leading).padding(.top, 2)
-                VStack(alignment: .leading, spacing: chat ? 8 : 3) {
-                    if chat {
-                        let srcLang = model.listen.activeLang?.code
-                            ?? model.meetingLanguage(store.liveID)
-                            ?? "en"
-                        ChatBubbleColumn(
-                            src: AttributedString(draft),
-                            dst: draftDst.isEmpty || draftDst == draft ? nil : AttributedString(draftDst),
-                            srcLang: srcLang,
-                            dstLang: model.listen.resolvedTarget,
-                            showSource: view != "dst" && !draft.isEmpty,
-                            showTranslation: view != "src" && !draftDst.isEmpty && draftDst != draft && model.languageAsk.isEmpty,
-                            compact: true,
-                            live: true
-                        )
-                    } else {
-                        Text(src).font(.system(size: 13)).foregroundStyle(Palette.secondary)
-                            .lineLimit(2).truncationMode(.head)
-                        if !model.liveTranslation.isEmpty, model.languageAsk.isEmpty {
-                            Text(model.liveTranslation).font(.system(size: 15)).foregroundStyle(Palette.ink)
-                                .lineLimit(2).truncationMode(.head)
-                        }
-                    }
-                    LanguageNotice(model: model).padding(.top, 4)
-                }
+                LanguageNotice(model: model)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 24).padding(.vertical, 12)

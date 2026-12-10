@@ -673,6 +673,7 @@
 "每场会都存在会议记录里" = "Every meeting is kept in Meetings";
 "就是它" = "This one";
 "字幕条可任意拖动，拖拽右下角可调整大小。" = "Drag the subtitle bar anywhere; drag its corner to resize.";
+"用拖动手柄挪字幕条，拖拽右下角可调整大小。" = "Use the drag handle to move the subtitle bar; drag its corner to resize.";
 "先在上一步接上 Ling key，示例会议才能识别出实时字幕。" = "Connect your Ling key in the previous step first to see live subtitles for the sample meeting.";
 "开会时，这些字幕还能整理成纪要" = "In meetings, these subtitles become notes";
 "下一步接上 Ling 就有" = "Connect Ling in the next step";
@@ -862,6 +863,7 @@
 "安静多久后收起" = "Tuck away after quiet for";
 "位置和大小" = "Position and size";
 "鼠标悬停可拖动位置，拖拽右下角可缩放大小" = "Hover to drag it; drag the bottom-right corner to resize";
+"用拖动手柄挪位置，拖拽右下角可缩放大小" = "Use the drag handle to move it; drag the bottom-right corner to resize";
 "恢复默认" = "Reset";
 "导入的文件" = "Imported files";
 "保存会议录音" = "Save meeting audio";

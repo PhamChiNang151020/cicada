@@ -713,6 +713,7 @@ struct TranscriptListView<Partial: View>: View, Equatable {
             ZStack(alignment: .bottom) {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
+                        let pairIndices = paragraphPairIndices
                         ForEach(items) { item in
                             switch item {
                             case .header(let title, let start, let gap):
@@ -720,11 +721,13 @@ struct TranscriptListView<Partial: View>: View, Equatable {
                                     .font(.system(size: 13, weight: .bold)).foregroundStyle(Palette.secondary)
                                     .padding(.top, gap ? 16 : 6).padding(.bottom, 10)
                             case .paragraph(let ls, let label):
-                                row(ls, label: label).padding(.bottom, 4)
+                                row(ls, label: label, pairIndex: pairIndices[ls[0].id] ?? 0).padding(.bottom, 4)
                             }
                         }
                         if partialShown {
-                            partial.id("partial")
+                            partial
+                                .environment(\.chatPairIndex, pairIndices.count)
+                                .id("partial")
                         }
                         if lines.isEmpty && !partialShown {
                             if live {
@@ -840,7 +843,19 @@ struct TranscriptListView<Partial: View>: View, Equatable {
         TranscriptSearch.highlighted(base, terms, current: current)
     }
 
-    private func row(_ ls: [TranscriptLine], label: Bool = true) -> some View {
+    private var paragraphPairIndices: [String: Int] {
+        var map: [String: Int] = [:]
+        var i = 0
+        for item in items {
+            if case .paragraph(let ls, _) = item {
+                map[ls[0].id] = i
+                i += 1
+            }
+        }
+        return map
+    }
+
+    private func row(_ ls: [TranscriptLine], label: Bool = true, pairIndex: Int = 0) -> some View {
         let l = ls[0]
         let isMatch = ls.contains { $0.id == currentMatch }
         let latest = live && ls.last?.id == lines.last?.id
@@ -863,7 +878,8 @@ struct TranscriptListView<Partial: View>: View, Equatable {
                         srcLang: l.srcLang,
                         dstLang: ls.compactMap(\.dstLang).last ?? l.dstLang,
                         showSource: showSource,
-                        showTranslation: wantTranslation
+                        showTranslation: wantTranslation,
+                        pairIndex: pairIndex
                     )
                 } else {
                     if showSource {
@@ -1027,6 +1043,7 @@ struct LivePartialRow: View {
     var chatLayout = true
     var showSource = true
     var showTranslation = true
+    @Environment(\.chatPairIndex) private var pairIndex
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
@@ -1051,7 +1068,8 @@ struct LivePartialRow: View {
                         showSource: showSource && !src.isEmpty,
                         showTranslation: showDst,
                         live: true,
-                        liveAccessory: AnyView(AnimatedDots().font(.system(size: 14)).foregroundStyle(Palette.secondary))
+                        liveAccessory: AnyView(AnimatedDots().font(.system(size: 14)).foregroundStyle(Palette.secondary)),
+                        pairIndex: pairIndex
                     )
                 } else {
                     VStack(alignment: .leading, spacing: 4) {

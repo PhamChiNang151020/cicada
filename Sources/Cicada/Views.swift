@@ -1359,9 +1359,9 @@ struct MainWindowView: View {
                                         onEdit: { l, suggestion in editingStart = suggestion; editingLine = l.id; proxy.scrollTo(l.id, anchor: .center) })
                             .padding(.bottom, 10)
                     }
-                    ForEach(s.lines) { l in
+                    ForEach(Array(s.lines.enumerated()), id: \.element.id) { index, l in
                         lineRow(l, speaker: speakers[l.id], label: speakers.isEmpty || settings.speakerEveryLine || starts.contains(l.id), voices: !speakers.isEmpty, place: both, in: s,
-                                current: l.id == playingLine, terms: terms, found: l.id == found)
+                                current: l.id == playingLine, terms: terms, found: l.id == found, pairIndex: index)
                             .contextMenu {
                                 Button(L("改这句…")) { editingStart = l.shown; editingLine = l.id }
                                 if !speakers.isEmpty, l.speaker == "them" { assignMenu(s, l, voices) }
@@ -1371,7 +1371,7 @@ struct MainWindowView: View {
                     if s.id == store.liveID,
                        TranscriptPartial.shows(model.liveDraft, live: true, after: s.lines.last?.src),
                        view != "dst" || !model.liveDraftTranslation.isEmpty {
-                        liveDraftRow(in: s).id("live-draft")
+                        liveDraftRow(in: s, pairIndex: s.lines.count).id("live-draft")
                     }
                 }
                 }
@@ -1450,7 +1450,7 @@ struct MainWindowView: View {
     }
 
     private func lineRow(_ l: TranscriptLine, speaker: Int? = nil, label: Bool = true, voices: Bool = false, place: Bool = false, in shownSession: Session? = nil, current: Bool = false,
-                         terms: [String] = [], found: Bool = false) -> some View {
+                         terms: [String] = [], found: Bool = false, pairIndex: Int = 0) -> some View {
         let me = l.speaker == "me"
         let playable = shownSession.map { player.sessionID == $0.id && player.ready } ?? false
         let hovered = playable && hoveredLine == l.id && editingLine != l.id
@@ -1529,7 +1529,8 @@ struct MainWindowView: View {
                         srcLang: l.srcLang,
                         dstLang: l.dstLang,
                         showSource: view != "dst",
-                        showTranslation: view != "src"
+                        showTranslation: view != "src",
+                        pairIndex: pairIndex
                     )
                 } else {
                     if view != "dst" {
@@ -1569,7 +1570,7 @@ struct MainWindowView: View {
     }
 
     @ViewBuilder
-    private func liveDraftRow(in s: Session) -> some View {
+    private func liveDraftRow(in s: Session, pairIndex: Int) -> some View {
         let chat = settings.transcriptLayout != "stack"
         let src = model.liveDraft
         let dst = model.liveDraftTranslation
@@ -1590,7 +1591,8 @@ struct MainWindowView: View {
                         showSource: view != "dst" && !src.isEmpty,
                         showTranslation: showDst,
                         live: true,
-                        liveAccessory: AnyView(AnimatedDots().font(.system(size: 14)).foregroundStyle(Palette.secondary))
+                        liveAccessory: AnyView(AnimatedDots().font(.system(size: 14)).foregroundStyle(Palette.secondary)),
+                        pairIndex: pairIndex
                     )
                 } else {
                     if view != "dst" {

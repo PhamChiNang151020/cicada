@@ -88,6 +88,7 @@ final class OverlayController {
         var text: String
         var lang: String
         var side: Side
+        var pairID: String
         var live: Bool = false
     }
 
@@ -558,12 +559,40 @@ final class OverlayView: NSView {
 
     func barHeight(fontSize fs: CGFloat, barWidth: CGFloat? = nil) -> CGFloat { fixedHeight }
 
+    private struct ChatPair {
+        var id: String
+        var bubbles: [OverlayController.Bubble]
+        var live: Bool { bubbles.contains(where: \.live) }
+    }
+
+    private func chatPairs() -> [ChatPair] {
+        var pairs: [ChatPair] = []
+        for b in bubbles {
+            if var last = pairs.last, last.id == b.pairID {
+                last.bubbles.append(b)
+                pairs[pairs.count - 1] = last
+            } else {
+                pairs.append(ChatPair(id: b.pairID, bubbles: [b]))
+            }
+        }
+        return pairs
+    }
+
     private func chatStackHeight(fontSize fs: CGFloat, width: CGFloat) -> CGFloat {
-        guard !bubbles.isEmpty else { return line(bubbleFont(fs)) }
+        let pairs = chatPairs()
+        guard !pairs.isEmpty else { return line(bubbleFont(fs)) }
+        let pairGap = 8 * k(fs)
+        let innerGap = 5 * k(fs)
+        let pad = 6 * k(fs)
         var total: CGFloat = 0
-        for (i, b) in bubbles.enumerated() {
-            total += bubbleHeight(b, fontSize: fs, width: width)
-            if i + 1 < bubbles.count { total += 5 * k(fs) }
+        for (i, pair) in pairs.enumerated() {
+            var h = pad * 2
+            for (j, b) in pair.bubbles.enumerated() {
+                h += bubbleHeight(b, fontSize: fs, width: width)
+                if j + 1 < pair.bubbles.count { h += innerGap }
+            }
+            total += h
+            if i + 1 < pairs.count { total += pairGap }
         }
         return total
     }
@@ -571,7 +600,9 @@ final class OverlayView: NSView {
     private func bubbleHeight(_ b: OverlayController.Bubble, fontSize fs: CGFloat, width: CGFloat) -> CGFloat {
         let labelH = line(bubbleLabelFont(fs))
         let padY = 5 * k(fs)
-        let textW = max(36, width * 0.78 - 2 * 8 * k(fs))
+        let pairPad = 6 * k(fs)
+        let contentW = max(40, width - 2 * pairPad)
+        let textW = max(36, contentW * 0.78 - 2 * 8 * k(fs))
         let attrs: [NSAttributedString.Key: Any] = [.font: bubbleFont(fs)]
         let textH = min(line(bubbleFont(fs)) * 2.5, height(of: b.text, attrs: attrs, width: textW))
         return labelH + 2 * k(fs) + textH + padY * 2
@@ -769,13 +800,17 @@ final class OverlayView: NSView {
     }
 
     private func drawChat(in inner: NSRect, y: inout CGFloat, fontSize fs: CGFloat) {
-        let gap = 5 * k(fs)
-        let maxBubbleW = inner.width * 0.78
+        let pairGap = 8 * k(fs)
+        let innerGap = 5 * k(fs)
+        let pairPad = 6 * k(fs)
+        let maxBubbleW = max(40, inner.width - 2 * pairPad) * 0.78
         let labelFont = bubbleLabelFont(fs)
         let textFont = bubbleFont(fs)
         let padX = 8 * k(fs)
         let padY = 5 * k(fs)
         let radius = 10 * k(fs)
+        let pairRadius = 12 * k(fs)
+        let pairs = chatPairs()
         let stackH = chatStackHeight(fontSize: fs, width: inner.width)
         let maxScroll = max(0, stackH - inner.height)
         if stickToBottom { scrollOffset = 0 }
@@ -785,44 +820,69 @@ final class OverlayView: NSView {
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(rect: inner).addClip()
 
-        for b in bubbles.reversed() {
-            let label = "\(languageFlag(b.lang))  \(languageBadgeName(b.lang))"
-            let labelAttrs: [NSAttributedString.Key: Any] = [
-                .font: labelFont,
-                .foregroundColor: chatLabel,
-            ]
-            let labelSize = (label as NSString).size(withAttributes: labelAttrs)
-            let textAttrs: [NSAttributedString.Key: Any] = [
-                .font: textFont,
-                .foregroundColor: b.side == .source ? chatSrcInk : chatDstInk,
-            ]
-            let textW = max(36, maxBubbleW - 2 * padX)
-            let rawH = height(of: b.text, attrs: textAttrs, width: textW)
-            let maxTextH = line(textFont) * 2.5
-            let textH = min(maxTextH, rawH)
-            let fitted = fitTail(b.text, attrs: textAttrs, width: textW, maxHeight: textH + 1)
-            let fittedSize = (fitted as NSString).boundingRect(
-                with: NSSize(width: textW, height: textH + 1),
-                options: [.usesLineFragmentOrigin, .usesFontLeading],
-                attributes: textAttrs
-            ).size
-            let bubbleW = min(maxBubbleW, max(ceil(fittedSize.width) + 2 * padX, 40))
-            let bubbleH = ceil(fittedSize.height) + 2 * padY
-            let blockH = labelSize.height + 2 * k(fs) + bubbleH
-            let left = b.side == .source
-            let bubbleX = left ? inner.minX : inner.maxX - bubbleW
-            let labelX = left ? bubbleX : bubbleX + bubbleW - labelSize.width
-            let top = yBottom + blockH
-            let bottom = yBottom
-            if top >= inner.minY - 2 && bottom <= inner.maxY + 2 {
-                (label as NSString).draw(at: NSPoint(x: labelX, y: top - labelSize.height), withAttributes: labelAttrs)
-                let bubbleRect = NSRect(x: bubbleX, y: bottom, width: bubbleW, height: bubbleH)
-                (b.side == .source ? chatSrcFill : chatDstFill).withAlphaComponent(b.live ? 0.92 : 1).setFill()
-                NSBezierPath(roundedRect: bubbleRect, xRadius: radius, yRadius: radius).fill()
-                let textRect = bubbleRect.insetBy(dx: padX, dy: padY)
-                (fitted as NSString).draw(with: textRect, options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: textAttrs)
+        for (pairIndex, pair) in pairs.enumerated().reversed() {
+            var blockHeights: [CGFloat] = []
+            blockHeights.reserveCapacity(pair.bubbles.count)
+            for b in pair.bubbles {
+                blockHeights.append(bubbleHeight(b, fontSize: fs, width: inner.width))
             }
-            yBottom = top + gap
+            let contentH = blockHeights.reduce(0, +) + CGFloat(max(0, pair.bubbles.count - 1)) * innerGap
+            let containerH = contentH + 2 * pairPad
+            let containerRect = NSRect(x: inner.minX, y: yBottom, width: inner.width, height: containerH)
+            let visible = containerRect.maxY >= inner.minY - 2 && containerRect.minY <= inner.maxY + 2
+            if visible {
+                let odd = pairIndex % 2 == 1
+                NSColor.white.withAlphaComponent(odd ? 0.10 : 0.055).setFill()
+                NSBezierPath(roundedRect: containerRect, xRadius: pairRadius, yRadius: pairRadius).fill()
+                let border = NSBezierPath(roundedRect: containerRect.insetBy(dx: 0.5, dy: 0.5),
+                                          xRadius: pairRadius, yRadius: pairRadius)
+                border.lineWidth = pair.live ? 1.5 : 1
+                NSColor.white.withAlphaComponent(pair.live ? 0.38 : 0.14).setStroke()
+                border.stroke()
+            }
+
+            var bubbleBottom = yBottom + pairPad
+            for (bi, b) in pair.bubbles.enumerated().reversed() {
+                let blockH = blockHeights[bi]
+                let label = "\(languageFlag(b.lang))  \(languageBadgeName(b.lang))"
+                let labelAttrs: [NSAttributedString.Key: Any] = [
+                    .font: labelFont,
+                    .foregroundColor: chatLabel,
+                ]
+                let labelSize = (label as NSString).size(withAttributes: labelAttrs)
+                let textAttrs: [NSAttributedString.Key: Any] = [
+                    .font: textFont,
+                    .foregroundColor: b.side == .source ? chatSrcInk : chatDstInk,
+                ]
+                let textW = max(36, maxBubbleW - 2 * padX)
+                let rawH = height(of: b.text, attrs: textAttrs, width: textW)
+                let maxTextH = line(textFont) * 2.5
+                let textH = min(maxTextH, rawH)
+                let fitted = fitTail(b.text, attrs: textAttrs, width: textW, maxHeight: textH + 1)
+                let fittedSize = (fitted as NSString).boundingRect(
+                    with: NSSize(width: textW, height: textH + 1),
+                    options: [.usesLineFragmentOrigin, .usesFontLeading],
+                    attributes: textAttrs
+                ).size
+                let bubbleW = min(maxBubbleW, max(ceil(fittedSize.width) + 2 * padX, 40))
+                let bubbleH = ceil(fittedSize.height) + 2 * padY
+                let left = b.side == .source
+                let contentLeft = inner.minX + pairPad
+                let contentRight = inner.maxX - pairPad
+                let bubbleX = left ? contentLeft : contentRight - bubbleW
+                let labelX = left ? bubbleX : bubbleX + bubbleW - labelSize.width
+                let top = bubbleBottom + blockH
+                if visible {
+                    (label as NSString).draw(at: NSPoint(x: labelX, y: top - labelSize.height), withAttributes: labelAttrs)
+                    let bubbleRect = NSRect(x: bubbleX, y: bubbleBottom, width: bubbleW, height: bubbleH)
+                    (b.side == .source ? chatSrcFill : chatDstFill).withAlphaComponent(b.live ? 0.92 : 1).setFill()
+                    NSBezierPath(roundedRect: bubbleRect, xRadius: radius, yRadius: radius).fill()
+                    let textRect = bubbleRect.insetBy(dx: padX, dy: padY)
+                    (fitted as NSString).draw(with: textRect, options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: textAttrs)
+                }
+                bubbleBottom = top + innerGap
+            }
+            yBottom = containerRect.maxY + pairGap
         }
         NSGraphicsContext.restoreGraphicsState()
         y = inner.minY

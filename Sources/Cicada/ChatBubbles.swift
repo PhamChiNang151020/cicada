@@ -14,6 +14,40 @@ struct LanguageBadge: View {
     }
 }
 
+enum ChatPairChrome {
+    static func fill(pairIndex: Int, scheme: ColorScheme) -> Color {
+        let odd = pairIndex % 2 == 1
+        switch scheme {
+        case .dark:
+            return Color.white.opacity(odd ? 0.10 : 0.055)
+        default:
+            return Color.black.opacity(odd ? 0.045 : 0.022)
+        }
+    }
+
+    static func border(live: Bool, scheme: ColorScheme) -> Color {
+        switch scheme {
+        case .dark:
+            return live ? Color.white.opacity(0.38) : Color.white.opacity(0.14)
+        default:
+            return live ? Palette.ink.opacity(0.22) : Palette.ink.opacity(0.08)
+        }
+    }
+
+    static func borderWidth(live: Bool) -> CGFloat { live ? 1.5 : 1 }
+}
+
+private struct ChatPairIndexKey: EnvironmentKey {
+    static let defaultValue = 0
+}
+
+extension EnvironmentValues {
+    var chatPairIndex: Int {
+        get { self[ChatPairIndexKey.self] }
+        set { self[ChatPairIndexKey.self] = newValue }
+    }
+}
+
 struct ChatBubble: View {
     enum Side { case source, translation }
 
@@ -52,8 +86,12 @@ struct ChatBubbleColumn: View {
     var compact = false
     var live = false
     var liveAccessory: AnyView?
+    var pairIndex = 0
+
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let radius: CGFloat = compact ? 14 : 16
         VStack(alignment: .leading, spacing: compact ? 8 : 10) {
             if showSource, !src.characters.isEmpty {
                 HStack(alignment: .top, spacing: 0) {
@@ -77,5 +115,17 @@ struct ChatBubbleColumn: View {
                 }
             }
         }
+        .padding(.horizontal, compact ? 8 : 10)
+        .padding(.vertical, compact ? 8 : 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(ChatPairChrome.fill(pairIndex: pairIndex, scheme: colorScheme))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .stroke(ChatPairChrome.border(live: live, scheme: colorScheme),
+                        lineWidth: ChatPairChrome.borderWidth(live: live))
+        )
     }
 }

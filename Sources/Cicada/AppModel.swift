@@ -1598,10 +1598,10 @@ final class AppModel: ObservableObject {
         for l in recent {
             let src = l.shown
             if mode != "translation", !src.isEmpty {
-                out.append(.init(id: "\(l.id)-src", text: src, lang: l.srcLang, side: .source))
+                out.append(.init(id: "\(l.id)-src", text: src, lang: l.srcLang, side: .source, pairID: l.id))
             }
             if mode != "original", let dst = l.dst, !dst.isEmpty, dst != l.src, dst != src {
-                out.append(.init(id: "\(l.id)-dst", text: dst, lang: l.dstLang, side: .translation))
+                out.append(.init(id: "\(l.id)-dst", text: dst, lang: l.dstLang, side: .translation, pairID: l.id))
             }
         }
         let showLive = TranscriptPartial.shows(liveDraft, live: true, after: recent.last?.src)
@@ -1609,10 +1609,10 @@ final class AppModel: ObservableObject {
             let srcLang = listen.activeLang?.code ?? meetingLanguage(store.liveID) ?? recent.last?.srcLang ?? "en"
             let dstLang = listen.resolvedTarget
             if mode != "translation", !liveDraft.isEmpty {
-                out.append(.init(id: "live-src", text: liveDraft, lang: srcLang, side: .source, live: true))
+                out.append(.init(id: "live-src", text: liveDraft, lang: srcLang, side: .source, pairID: "live", live: true))
             }
             if mode != "original", !liveDst.isEmpty, liveDst != liveDraft {
-                out.append(.init(id: "live-dst", text: liveDst, lang: dstLang, side: .translation, live: true))
+                out.append(.init(id: "live-dst", text: liveDst, lang: dstLang, side: .translation, pairID: "live", live: true))
             }
         }
         return out

@@ -1592,7 +1592,7 @@ final class AppModel: ObservableObject {
     }
 
     private func overlayBubbles(liveDraft: String, liveDst: String) -> [OverlayController.Bubble] {
-        let recent = Array((store.liveID.flatMap { store.session($0)?.lines } ?? []).suffix(1))
+        let recent = store.liveID.flatMap { store.session($0)?.lines } ?? []
         var out: [OverlayController.Bubble] = []
         let mode = subtitles
         for l in recent {
@@ -2324,14 +2324,17 @@ final class AppModel: ObservableObject {
             }
         case "place":
             let n = arg.split(separator: ",").compactMap { Double($0) }
-            if n.count == 4 { overlay.place(x: n[0], y: n[1], width: n[2], fontSize: n[3]) }
+            if n.count >= 4 {
+                overlay.place(x: n[0], y: n[1], width: n[2], fontSize: n[3],
+                              height: n.count >= 5 ? n[4] : nil)
+            }
         case "overlayState": debugLog("overlay \(overlay.stateDescription)")
         case "overlayToggle": overlay.toggleManual()
         case "pillClick": showLiveDisplay()
         case "overlayAuto": setOverlayAuto(arg != "off")
         case "hideAfter": settings.overlayHideAfter = Double(arg) ?? 4
         case "frame":
-            debugLog("overlay frame=\(overlay.barFrame) font=\(overlay.currentFontSize)")
+            debugLog("overlay frame=\(overlay.barFrame) font=\(overlay.currentFontSize) height=\(overlay.currentHeight)")
         case "import": importFiles(arg.split(separator: ",").map { URL(fileURLWithPath: String($0)) })
         case "exportFolder":
             if arg == "off" { folderExport.turnOff() } else { folderExport.choose(URL(fileURLWithPath: arg, isDirectory: true)) }

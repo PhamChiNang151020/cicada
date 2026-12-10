@@ -1105,7 +1105,7 @@ struct MainWindowView: View {
     }
 
     @ViewBuilder private var liveNow: some View {
-        if !model.languageAsk.isEmpty || model.modelFetch != nil || model.cloud.listening || model.cloud.back != nil
+        if !model.languageAsk.isEmpty || model.modelFetch != nil
             || model.languageNotInstalled || model.modelBlocked {
             HStack(alignment: .top, spacing: 14) {
                 HStack(spacing: 6) {
@@ -1703,11 +1703,7 @@ struct LanguageNotice: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        if let service = model.cloud.back {
-            cloudBackCard(service)
-        } else if model.cloud.listening, !Recognition.cloudOnly, let service = model.cloud.service {
-            cloudCard(service)
-        } else if let problem = model.modelProblem, !model.languageAsk.isEmpty || model.modelBlocked {
+        if let problem = model.modelProblem, !model.languageAsk.isEmpty || model.modelBlocked {
             problemCard(problem)
         } else if model.languageNotInstalled {
             notInstalledCard
@@ -1754,31 +1750,6 @@ struct LanguageNotice: View {
                     SoftButton(L("继续等")) { model.declineCloud() }
                 }
             }
-        }
-    }
-
-    private func cloudCard(_ service: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 10) {
-                if model.modelFetch != nil {
-                    ProgressView().progressViewStyle(.linear).controlSize(.small).tint(Palette.tertiary).frame(width: 64)
-                }
-                Text("\(service) 先听着").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
-            }
-            Text(model.modelFetch.map { L("整句出字、慢 2–3 秒，\($0.name) 模型装好后自动换回本机") } ?? L("整句出字、慢 2–3 秒，声音会发给 \(service)"))
-                .font(.system(size: 12)).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
-            SoftButton(model.modelFetch != nil ? L("换回等待") : L("换回本机")) { model.stopCloud() }
-        }
-    }
-
-    private func cloudBackCard(_ service: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 6) {
-                Image(systemName: "checkmark.circle").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
-                Text("语音模型装好了，已换回本机").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
-            }
-            Text("字幕重新边说边出，声音不再发给 \(service)").font(.system(size: 12)).foregroundStyle(Palette.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

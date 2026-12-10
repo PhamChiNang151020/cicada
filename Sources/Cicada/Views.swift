@@ -1105,20 +1105,40 @@ struct MainWindowView: View {
     }
 
     @ViewBuilder private var liveNow: some View {
+        let draft = model.liveDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let draftDst = model.liveDraftTranslation.trimmingCharacters(in: .whitespacesAndNewlines)
         let src = model.liveSource.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !src.isEmpty || !model.languageAsk.isEmpty || model.modelFetch != nil || model.cloud.listening || model.cloud.back != nil {
+        let chat = settings.transcriptLayout != "stack"
+        let showText = chat ? (!draft.isEmpty || !draftDst.isEmpty) : !src.isEmpty
+        if showText || !model.languageAsk.isEmpty || model.modelFetch != nil || model.cloud.listening || model.cloud.back != nil {
             HStack(alignment: .top, spacing: 14) {
                 HStack(spacing: 6) {
                     BreathingDot(size: 6)
                     Text("此刻").font(.system(size: 11, weight: .bold)).foregroundStyle(Palette.accentInk)
                 }
                 .frame(width: 52, alignment: .leading).padding(.top, 2)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(src).font(.system(size: 13)).foregroundStyle(Palette.secondary)
-                        .lineLimit(2).truncationMode(.head)
-                    if !model.liveTranslation.isEmpty, model.languageAsk.isEmpty {
-                        Text(model.liveTranslation).font(.system(size: 15)).foregroundStyle(Palette.ink)
+                VStack(alignment: .leading, spacing: chat ? 8 : 3) {
+                    if chat {
+                        let srcLang = model.listen.activeLang?.code
+                            ?? model.meetingLanguage(store.liveID)
+                            ?? "en"
+                        ChatBubbleColumn(
+                            src: AttributedString(draft),
+                            dst: draftDst.isEmpty || draftDst == draft ? nil : AttributedString(draftDst),
+                            srcLang: srcLang,
+                            dstLang: model.listen.resolvedTarget,
+                            showSource: view != "dst" && !draft.isEmpty,
+                            showTranslation: view != "src" && !draftDst.isEmpty && draftDst != draft && model.languageAsk.isEmpty,
+                            compact: true,
+                            live: true
+                        )
+                    } else {
+                        Text(src).font(.system(size: 13)).foregroundStyle(Palette.secondary)
                             .lineLimit(2).truncationMode(.head)
+                        if !model.liveTranslation.isEmpty, model.languageAsk.isEmpty {
+                            Text(model.liveTranslation).font(.system(size: 15)).foregroundStyle(Palette.ink)
+                                .lineLimit(2).truncationMode(.head)
+                        }
                     }
                     LanguageNotice(model: model).padding(.top, 4)
                 }
@@ -1376,6 +1396,11 @@ struct MainWindowView: View {
                             }
                             .id(l.id)
                     }
+                    if s.id == store.liveID,
+                       TranscriptPartial.shows(model.liveDraft, live: true, after: s.lines.last?.src),
+                       view != "dst" || !model.liveDraftTranslation.isEmpty {
+                        liveDraftRow(in: s).id("live-draft")
+                    }
                 }
                 }
                 .environment(\.speakerNames, SpeakerLabels.names(s))
@@ -1411,8 +1436,18 @@ struct MainWindowView: View {
             }
             .animation(.easeOut(duration: 0.2), value: player.following)
             .onChange(of: s.lines.count) { _, _ in
-                if s.id == store.liveID, let last = s.lines.last {
-                    withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
+                if s.id == store.liveID {
+                    let target = TranscriptPartial.shows(model.liveDraft, live: true, after: s.lines.last?.src)
+                        ? "live-draft" : s.lines.last?.id
+                    if let target { withAnimation { proxy.scrollTo(target, anchor: .bottom) } }
+                }
+            }
+            .onChange(of: model.liveDraft) { old, draft in
+                guard s.id == store.liveID else { return }
+                let last = s.lines.last?.src
+                let show = TranscriptPartial.shows(draft, live: true, after: last)
+                if show, !TranscriptPartial.shows(old, live: true, after: last) {
+                    withAnimation { proxy.scrollTo("live-draft", anchor: .bottom) }
                 }
             }
             .onChange(of: player.lineID(in: s)) { _, id in
@@ -1447,6 +1482,7 @@ struct MainWindowView: View {
         let me = l.speaker == "me"
         let playable = shownSession.map { player.sessionID == $0.id && player.ready } ?? false
         let hovered = playable && hoveredLine == l.id && editingLine != l.id
+        let chat = settings.transcriptLayout != "stack"
         return HStack(alignment: .top, spacing: 16) {
             if playable {
                 Button { player.play(from: l.t) } label: {
@@ -1464,7 +1500,7 @@ struct MainWindowView: View {
                     .font(.system(size: 12).monospacedDigit()).foregroundStyle(Palette.tertiary)
                     .frame(width: 52, alignment: .leading).padding(.top, 1)
             }
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: chat ? 8 : 5) {
                 HStack(spacing: 6) {
                     if !label {
                     } else if voices, !me, let s = shownSession {
@@ -1508,18 +1544,35 @@ struct MainWindowView: View {
                 }
                 if editingLine == l.id, let s = shownSession {
                     LineEditor(line: l, session: s.id, fixes: model.fixes, start: editingStart) { editingLine = nil }
-                } else if view != "dst" {
-                    Text(TranscriptSearch.highlighted(TranscriptParagraphs.joinFixed([l]), terms, current: found))
-                        .font(.system(size: view == "src" ? 15 : 13))
-                        .foregroundStyle(view == "src" ? Palette.ink : Palette.tertiary)
-                        .lineSpacing(2)
-                        .textSelection(.enabled)
-                }
-                if view != "src" {
-                    Text(l.dst.map { TranscriptSearch.highlighted(AttributedString($0), terms, current: found) } ?? AttributedString(L("翻译中…")))
-                        .font(.system(size: 15)).lineSpacing(3)
-                        .foregroundStyle(l.dst == nil ? Palette.tertiary : Palette.ink)
-                        .textSelection(.enabled)
+                } else if chat {
+                    let src = TranscriptSearch.highlighted(TranscriptParagraphs.joinFixed([l]), terms, current: found)
+                    let dst: AttributedString? = {
+                        if view == "src" { return nil }
+                        if let d = l.dst { return TranscriptSearch.highlighted(AttributedString(d), terms, current: found) }
+                        return AttributedString(L("翻译中…"))
+                    }()
+                    ChatBubbleColumn(
+                        src: src,
+                        dst: dst,
+                        srcLang: l.srcLang,
+                        dstLang: l.dstLang,
+                        showSource: view != "dst",
+                        showTranslation: view != "src"
+                    )
+                } else {
+                    if view != "dst" {
+                        Text(TranscriptSearch.highlighted(TranscriptParagraphs.joinFixed([l]), terms, current: found))
+                            .font(.system(size: view == "src" ? 15 : 13))
+                            .foregroundStyle(view == "src" ? Palette.ink : Palette.tertiary)
+                            .lineSpacing(2)
+                            .textSelection(.enabled)
+                    }
+                    if view != "src" {
+                        Text(l.dst.map { TranscriptSearch.highlighted(AttributedString($0), terms, current: found) } ?? AttributedString(L("翻译中…")))
+                            .font(.system(size: 15)).lineSpacing(3)
+                            .foregroundStyle(l.dst == nil ? Palette.tertiary : Palette.ink)
+                            .textSelection(.enabled)
+                    }
                 }
                 if hoveredLine == l.id, editingLine != l.id, let s = shownSession {
                     HStack(spacing: 8) {
@@ -1541,6 +1594,47 @@ struct MainWindowView: View {
         .background(RoundedRectangle(cornerRadius: 10).fill(current ? Palette.accentPale : hovered ? Palette.raised : .clear)
             .padding(.horizontal, -10))
         .animation(.easeOut(duration: 0.2), value: current)
+    }
+
+    @ViewBuilder
+    private func liveDraftRow(in s: Session) -> some View {
+        let chat = settings.transcriptLayout != "stack"
+        let src = model.liveDraft
+        let dst = model.liveDraftTranslation
+        let showDst = view != "src" && !dst.isEmpty && dst != src
+        let time = store.liveStart.map { max(0, Date().timeIntervalSince($0)) }
+        HStack(alignment: .top, spacing: 16) {
+            Text(time.map(TranscriptExport.clock) ?? "")
+                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                .foregroundStyle(Palette.accent)
+                .frame(width: 52, alignment: .leading).padding(.top, 1)
+            VStack(alignment: .leading, spacing: chat ? 8 : 5) {
+                if chat {
+                    ChatBubbleColumn(
+                        src: AttributedString(src),
+                        dst: showDst ? AttributedString(dst) : nil,
+                        srcLang: model.listen.activeLang?.code ?? model.meetingLanguage(s.id) ?? s.lines.last?.srcLang ?? "en",
+                        dstLang: model.listen.resolvedTarget,
+                        showSource: view != "dst" && !src.isEmpty,
+                        showTranslation: showDst,
+                        live: true,
+                        liveAccessory: AnyView(AnimatedDots().font(.system(size: 14)).foregroundStyle(Palette.secondary))
+                    )
+                } else {
+                    if view != "dst" {
+                        HStack(alignment: .lastTextBaseline, spacing: 0) {
+                            Text(src).font(.system(size: 13)).foregroundStyle(Palette.secondary).lineSpacing(2)
+                            AnimatedDots().font(.system(size: 14)).foregroundStyle(Palette.secondary)
+                        }
+                    }
+                    if showDst {
+                        Text(dst).font(.system(size: 15)).foregroundStyle(Palette.ink).lineSpacing(3)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 12)
     }
 }
 

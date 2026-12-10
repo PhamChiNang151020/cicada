@@ -26,8 +26,8 @@ final class AppModel: ObservableObject {
     private var recentMeeting: [EchoMatch.Heard] = []
     private var recentMeetingSegs: [Int: (start: Double, end: Double)] = [:]
     private(set) var heldRoom: [(id: Int, seg: Segment, duration: Double, heard: EchoMatch.Heard)] = []
-    private var liveMain = (src: "", dst: "", at: Date.distantPast)
-    private var liveRoom = (src: "", dst: "", at: Date.distantPast)
+    private var liveMain = (src: "", dst: "", draft: "", draftDst: "", at: Date.distantPast)
+    private var liveRoom = (src: "", dst: "", draft: "", draftDst: "", at: Date.distantPast)
     lazy var speakTester = SpeakTester(speak: speak, ling: ling, settings: settings)
     @Published var lastSpeakLatency: Double? = UserDefaults.standard.object(forKey: "lastSpeakLatency") as? Double {
         didSet { UserDefaults.standard.set(lastSpeakLatency, forKey: "lastSpeakLatency") }
@@ -87,6 +87,8 @@ final class AppModel: ObservableObject {
     var listenReady: Bool { systemAudioOK && speechOK }
     @Published var micStatus: AVAuthorizationStatus = AVCaptureDevice.authorizationStatus(for: .audio)
     @Published var liveSource = ""
+    @Published var liveDraft = ""
+    @Published var liveDraftTranslation = ""
     @Published private(set) var settling: Set<String> = []
     @Published private(set) var voicePending: Set<String> = []
     @Published var liveTranslation = ""
@@ -154,14 +156,28 @@ final class AppModel: ObservableObject {
             gate.playedShare(from: from.timeIntervalSinceReferenceDate, to: to.timeIntervalSinceReferenceDate)
         }
         roomListen.onStateChange = { [weak self] in self?.refresh() }
+        listen.onDraft = { [weak self] draft, dst in
+            guard let self else { return }
+            self.liveMain.draft = self.listen.hidesSource ? "" : draft
+            self.liveMain.draftDst = dst
+        }
         listen.onSubtitle = { [weak self] src, dst in
             guard let self else { return }
-            self.liveMain = (self.listen.hidesSource ? "" : src, dst, Date())
+            self.liveMain.src = self.listen.hidesSource ? "" : src
+            self.liveMain.dst = dst
+            self.liveMain.at = Date()
             self.showLive(spoke: src)
+        }
+        roomListen.onDraft = { [weak self] draft, dst in
+            guard let self else { return }
+            self.liveRoom.draft = self.roomListen.hidesSource ? "" : draft
+            self.liveRoom.draftDst = dst
         }
         roomListen.onSubtitle = { [weak self] src, dst in
             guard let self else { return }
-            self.liveRoom = (self.roomListen.hidesSource ? "" : src, dst, Date())
+            self.liveRoom.src = self.roomListen.hidesSource ? "" : src
+            self.liveRoom.dst = dst
+            self.liveRoom.at = Date()
             self.showLive(spoke: src)
         }
         listen.onStatus = { [weak self] text in
@@ -313,6 +329,8 @@ final class AppModel: ObservableObject {
                 if phase != .idle || !src.isEmpty {
                     self.liveSource = src.isEmpty ? L("你正在说…") : L("你：\(src)")
                     self.liveTranslation = dst
+                    self.liveDraft = ""
+                    self.liveDraftTranslation = ""
                 }
                 return
             }
@@ -641,9 +659,11 @@ final class AppModel: ObservableObject {
         fixes.meetingStarted()
         recentOnline = []
         heldRoom = []
-        liveMain = ("", "", .distantPast)
-        liveRoom = ("", "", .distantPast)
+        liveMain = ("", "", "", "", .distantPast)
+        liveRoom = ("", "", "", "", .distantPast)
         liveSource = ""
+        liveDraft = ""
+        liveDraftTranslation = ""
         liveTranslation = ""
         speechHeard = false
         fakeGoneMics = []
@@ -881,6 +901,8 @@ final class AppModel: ObservableObject {
             overlay.setSpeaking(.init(phase: .idle, source: "", translation: text))
         } else if running {
             liveSource = ""
+            liveDraft = ""
+            liveDraftTranslation = ""
             liveTranslation = text
         }
     }
@@ -1427,7 +1449,7 @@ final class AppModel: ObservableObject {
         let held = heldRoom
         heldRoom = []
         for h in held { recordRoom(h) }
-        liveRoom = ("", "", .distantPast)
+        liveRoom = ("", "", "", "", .distantPast)
         debugLog("hybrid: room side stopped")
     }
 
@@ -1537,34 +1559,39 @@ final class AppModel: ObservableObject {
 
     private func showLive(spoke src: String) {
         let room = !liveRoom.src.isEmpty && (liveMain.src.isEmpty || liveRoom.at > liveMain.at)
-        let (visible, dst) = room ? (liveRoom.src, liveRoom.dst) : (liveMain.src, liveMain.dst)
-        liveSource = visible
-        liveTranslation = dst
+        let active = room ? liveRoom : liveMain
+        liveSource = active.src
+        liveTranslation = active.dst
+        liveDraft = active.draft
+        liveDraftTranslation = active.draftDst
         if !src.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { heardSpeech(); heardWords() }
-        refreshOverlayContent(visible: visible, dst: dst)
+        refreshOverlayContent(visible: active.src, dst: active.dst, draft: active.draft, draftDst: active.draftDst)
     }
 
     func overlayLayoutChanged() {
         let room = !liveRoom.src.isEmpty && (liveMain.src.isEmpty || liveRoom.at > liveMain.at)
-        let (visible, dst) = room ? (liveRoom.src, liveRoom.dst) : (liveMain.src, liveMain.dst)
-        refreshOverlayContent(visible: visible, dst: dst)
+        let active = room ? liveRoom : liveMain
+        refreshOverlayContent(visible: active.src, dst: active.dst, draft: active.draft, draftDst: active.draftDst)
     }
 
-    private func refreshOverlayContent(visible: String? = nil, dst: String? = nil) {
+    private func refreshOverlayContent(visible: String? = nil, dst: String? = nil, draft: String? = nil, draftDst: String? = nil) {
         guard settings.displayMode == "bar" else { return }
         let room = !liveRoom.src.isEmpty && (liveMain.src.isEmpty || liveRoom.at > liveMain.at)
-        let src = visible ?? (room ? liveRoom.src : liveMain.src)
-        let translation = dst ?? (room ? liveRoom.dst : liveMain.dst)
+        let active = room ? liveRoom : liveMain
+        let src = visible ?? active.src
+        let translation = dst ?? active.dst
+        let live = draft ?? active.draft
+        let liveDst = draftDst ?? active.draftDst
         overlay.clearStatus()
         if settings.transcriptLayout == "chat" {
-            overlay.setChat(overlayBubbles(liveSrc: src, liveDst: translation))
+            overlay.setChat(overlayBubbles(liveDraft: live, liveDst: liveDst))
         } else {
             let shown = displayed(src, translation)
             overlay.setSubtitle(source: shown.source, translation: shown.translation)
         }
     }
 
-    private func overlayBubbles(liveSrc: String, liveDst: String) -> [OverlayController.Bubble] {
+    private func overlayBubbles(liveDraft: String, liveDst: String) -> [OverlayController.Bubble] {
         let recent = Array((store.liveID.flatMap { store.session($0)?.lines } ?? []).suffix(3))
         var out: [OverlayController.Bubble] = []
         let mode = subtitles
@@ -1577,14 +1604,14 @@ final class AppModel: ObservableObject {
                 out.append(.init(id: "\(l.id)-dst", text: dst, lang: l.dstLang, side: .translation))
             }
         }
-        let showLive = TranscriptPartial.shows(liveSrc, live: true, after: recent.last?.src)
+        let showLive = TranscriptPartial.shows(liveDraft, live: true, after: recent.last?.src)
         if showLive {
             let srcLang = listen.activeLang?.code ?? meetingLanguage(store.liveID) ?? recent.last?.srcLang ?? "en"
             let dstLang = listen.resolvedTarget
-            if mode != "translation", !liveSrc.isEmpty {
-                out.append(.init(id: "live-src", text: liveSrc, lang: srcLang, side: .source, live: true))
+            if mode != "translation", !liveDraft.isEmpty {
+                out.append(.init(id: "live-src", text: liveDraft, lang: srcLang, side: .source, live: true))
             }
-            if mode != "original", !liveDst.isEmpty, liveDst != liveSrc {
+            if mode != "original", !liveDst.isEmpty, liveDst != liveDraft {
                 out.append(.init(id: "live-dst", text: liveDst, lang: dstLang, side: .translation, live: true))
             }
         }

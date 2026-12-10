@@ -1284,14 +1284,15 @@ struct MainWindowView: View {
 
     private func tools(_ s: Session) -> some View {
         let active = activeTab(s)
-        return HStack(alignment: .center, spacing: 22) {
+        let canShare = !(s.lines.isEmpty && (s.notes?.isEmpty ?? true)) && store.liveID != s.id && importer.status(of: s) == nil
+        return HStack(alignment: .center, spacing: DevBuild.isNoo ? 14 : 22) {
             if active == "transcript" {
                 Segments(options: [("both", L("双语")), ("src", L("原文")), ("dst", L("译文"))], value: view) { view = $0 }
             } else if wideEnough, !s.lines.isEmpty {
                 Button { withAnimation(.easeOut(duration: 0.2)) { showQuotes.toggle() } } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "sidebar.right").font(.system(size: 12))
-                        Text("原话").font(.system(size: 13))
+                        Text(L("原话")).font(.system(size: 13))
                     }
                     .foregroundStyle(showQuotes ? Palette.ink : Palette.secondary)
                     .contentShape(Rectangle())
@@ -1299,36 +1300,49 @@ struct MainWindowView: View {
                 .buttonStyle(.plain)
                 .help(showQuotes ? L("收起原话") : L("在纪要旁显示原话"))
             }
-            Button { sharing = s } label: {
-                Text("分享…").font(.system(size: 13)).foregroundStyle(Palette.secondary)
-            }
-            .buttonStyle(.plain)
-            .disabled((s.lines.isEmpty && (s.notes?.isEmpty ?? true)) || store.liveID == s.id || importer.status(of: s) != nil)
-            .sheet(item: $sharing) { shared in ShareSheet(session: shared) { sharing = nil } }
-            if s.hasAudio, store.liveID != s.id, importer.status(of: s) == nil {
-                Menu {
-                    ForEach(sourceLanguages, id: \.locale) { lang in
-                        Button(lang.name) { importer.retry(s.id, lang: lang) }
-                    }
-                } label: {
-                    Text("重新转写").font(.system(size: 13)).foregroundStyle(Palette.secondary)
+            if !DevBuild.isNoo {
+                Button { sharing = s } label: {
+                    Text(L("分享…")).font(.system(size: 13)).foregroundStyle(Palette.secondary)
                 }
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                .help(L("用保存的录音重新识别，替换现在的文字记录和纪要；旧记录会先备份"))
+                .buttonStyle(.plain)
+                .disabled(!canShare)
+                if s.hasAudio, store.liveID != s.id, importer.status(of: s) == nil {
+                    Menu {
+                        ForEach(sourceLanguages, id: \.locale) { lang in
+                            Button(lang.name) { importer.retry(s.id, lang: lang) }
+                        }
+                    } label: {
+                        Text(L("重新转写")).font(.system(size: 13)).foregroundStyle(Palette.secondary)
+                    }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                    .help(L("用保存的录音重新识别，替换现在的文字记录和纪要；旧记录会先备份"))
+                }
             }
             Menu {
-                Button("复制全文") { model.export(s, kind: "copy") }
+                if DevBuild.isNoo {
+                    Button(L("分享…")) { sharing = s }.disabled(!canShare)
+                    if s.hasAudio, store.liveID != s.id, importer.status(of: s) == nil {
+                        Menu(L("重新转写")) {
+                            ForEach(sourceLanguages, id: \.locale) { lang in
+                                Button(lang.name) { importer.retry(s.id, lang: lang) }
+                            }
+                        }
+                    }
+                    Divider()
+                }
+                Button(L("复制全文")) { model.export(s, kind: "copy") }
                 Divider()
-                Button("导出 Markdown…") { model.export(s, kind: "md") }
-                Button("导出 Word…") { model.export(s, kind: "word") }
-                Button("导出字幕 SRT…") { model.export(s, kind: "srt") }
+                Button(L("导出 Markdown…")) { model.export(s, kind: "md") }
+                Button(L("导出 Word…")) { model.export(s, kind: "word") }
+                Button(L("导出字幕 SRT…")) { model.export(s, kind: "srt") }
                 Divider()
-                Button("在 Finder 中显示") { NSWorkspace.shared.activateFileViewerSelecting([store.folder(s.id)]) }
+                Button(L("在 Finder 中显示")) { NSWorkspace.shared.activateFileViewerSelecting([store.folder(s.id)]) }
             } label: {
-                Text("导出…").font(.system(size: 13)).foregroundStyle(Palette.secondary)
+                Text(L("导出…")).font(.system(size: 13)).foregroundStyle(Palette.secondary)
             }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
             .disabled(s.lines.isEmpty)
+            .sheet(item: $sharing) { shared in ShareSheet(session: shared) { sharing = nil } }
         }
     }
 
@@ -1639,7 +1653,7 @@ struct MainWindowView: View {
                             }
                         } label: {
                             HStack(spacing: 3) {
-                                Text("对方").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.secondary)
+                                Text(L("对方")).font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.secondary)
                                 Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)).foregroundStyle(Palette.tertiary)
                             }
                             .contentShape(Rectangle())
@@ -1649,7 +1663,7 @@ struct MainWindowView: View {
                     }
                     else if shownSession?.sourceFile == nil {
                         if me { MeTag() } else {
-                            Text("对方").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.secondary)
+                            Text(L("对方")).font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.secondary)
                         }
                     }
                     if place, label, !me { PlaceTag(line: l) }

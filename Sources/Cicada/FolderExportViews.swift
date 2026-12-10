@@ -97,11 +97,13 @@ struct FolderChoice: View {
     init(current: URL?, done: @escaping (URL?) -> Void) {
         self.current = current
         self.done = done
+        let folder = DevBuild.isNoo ? "Noo Listen" : "Cicada"
+        let folderHint = DevBuild.isNoo ? L("在库里新建 Noo Listen 文件夹") : L("在库里新建 Cicada 文件夹")
         var options: [(String, String?, URL?)] = FolderExportFormat.obsidianVaults.prefix(3).map {
-            (L("Obsidian 库「\($0.lastPathComponent)」"), L("在库里新建 Cicada 文件夹"), $0.appendingPathComponent("Cicada", isDirectory: true))
+            (L("Obsidian 库「\($0.lastPathComponent)」"), folderHint, $0.appendingPathComponent(folder, isDirectory: true))
         }
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        options.append((FileManager.default.displayName(atPath: documents.path) + " › Cicada", nil, documents.appendingPathComponent("Cicada", isDirectory: true)))
+        options.append((FileManager.default.displayName(atPath: documents.path) + " › \(folder)", nil, documents.appendingPathComponent(folder, isDirectory: true)))
         options.append((L("其他文件夹…"), nil, nil))
         self.options = options
     }

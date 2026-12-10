@@ -24,6 +24,7 @@ final class Updates: ObservableObject {
 
     func start() {
         lastChecked = checker.lastChecked
+        guard !DevBuild.isNoo else { return }
         guard !DevBuild.isDev || ProcessInfo.processInfo.environment["CICADA_UPDATE_FEED"] != nil else { return }
         started = true
         checker.start()
@@ -77,6 +78,7 @@ final class Updates: ObservableObject {
     }
 
     func checkNow() {
+        guard !DevBuild.isNoo else { return }
         guard check != .checking else { return }
         check = .checking
         Task {
@@ -88,6 +90,7 @@ final class Updates: ObservableObject {
     }
 
     func install(model: AppModel) {
+        guard !DevBuild.isNoo else { return }
         guard let update, progress == nil else { return }
         if model.running, let id = model.store.liveID, !(model.store.session(id)?.lines.isEmpty ?? true) {
             NSApp.activate()

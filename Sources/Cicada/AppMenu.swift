@@ -17,10 +17,14 @@ final class AppMenu: NSObject, NSMenuItemValidation {
 
         let app = NSMenu(title: name)
         app.addItem(item(L("关于 \(name)"), #selector(about)))
-        app.addItem(item(L("检查更新…"), #selector(checkUpdates)))
+        if !DevBuild.isNoo {
+            app.addItem(item(L("检查更新…"), #selector(checkUpdates)))
+        }
         app.addItem(.separator())
         app.addItem(item(L("设置…"), #selector(openSettings), ","))
-        app.addItem(item(L("AI 服务…"), #selector(openAI)))
+        if !DevBuild.isNoo {
+            app.addItem(item(L("AI 服务…"), #selector(openAI)))
+        }
         app.addItem(.separator())
         app.addItem(item(L("隐藏 \(name)"), #selector(NSApplication.hide(_:)), "h", target: NSApp))
         app.addItem(item(L("隐藏其他"), #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option], target: NSApp))
@@ -89,9 +93,11 @@ final class AppMenu: NSObject, NSMenuItemValidation {
         add(window, to: main)
 
         let help = NSMenu(title: L("帮助"))
-        help.addItem(item(L("新手引导"), #selector(onboarding)))
-        help.addItem(.separator())
-        help.addItem(item(L("\(name) 网站"), #selector(openWebsite)))
+        if !DevBuild.isNoo {
+            help.addItem(item(L("新手引导"), #selector(onboarding)))
+            help.addItem(.separator())
+            help.addItem(item(L("\(name) 网站"), #selector(openWebsite)))
+        }
         help.addItem(item(L("反馈问题…"), #selector(reportIssue)))
         add(help, to: main)
 
@@ -162,6 +168,7 @@ final class AppMenu: NSObject, NSMenuItemValidation {
         case #selector(search):
             return notesWindow.isVisible
         case #selector(checkUpdates):
+            if DevBuild.isNoo { return false }
             if let u = model.updates.update {
                 item.title = L("安装 \(u.version) 并重新打开")
                 return model.updates.progress == nil

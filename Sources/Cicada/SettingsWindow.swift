@@ -394,6 +394,10 @@ struct SettingsView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var settings: AppSettings
     @ObservedObject var installer: VirtualMicInstaller
+    @State private var advancedOpen = false
+
+    private static let nooPrimary: [SettingsSection] = [.overlay, .language, .records]
+    private static let nooAdvanced: [SettingsSection] = [.words, .speak, .ai]
 
     var body: some View {
         HStack(spacing: 0) {
@@ -402,6 +406,11 @@ struct SettingsView: View {
         }
         .frame(width: 720, height: 600)
         .background(Color(red: 0.965, green: 0.969, blue: 0.976))
+        .onAppear {
+            if DevBuild.isNoo, Self.nooAdvanced.contains(model.settingsSection) || model.settingsSection == .diagnostics {
+                advancedOpen = true
+            }
+        }
     }
 
     var page: some View {
@@ -431,41 +440,84 @@ struct SettingsView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
-            ForEach(SettingsSection.allCases.filter { $0 != .diagnostics || settings.diagnostics }) { s in
-                let on = s == model.settingsSection
-                if s == .diagnostics {
-                    Rectangle().fill(Palette.line).frame(height: 1).padding(.horizontal, 10).padding(.vertical, 6)
-                }
-                Button { model.settingsSection = s } label: {
+            if DevBuild.isNoo {
+                ForEach(Self.nooPrimary) { s in sidebarButton(s) }
+                Button {
+                    withAnimation(.easeOut(duration: 0.15)) { advancedOpen.toggle() }
+                    if !advancedOpen, Self.nooAdvanced.contains(model.settingsSection) || model.settingsSection == .diagnostics {
+                        model.settingsSection = .records
+                    }
+                } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: s.icon).font(.system(size: 13))
-                            .foregroundStyle(on ? Palette.accent : Palette.secondary).frame(width: 18)
-                        Text(s.title).font(.system(size: 13, weight: on ? .semibold : .regular)).foregroundStyle(Palette.ink)
+                        Image(systemName: "ellipsis.circle").font(.system(size: 13))
+                            .foregroundStyle(Palette.secondary).frame(width: 18)
+                        Text(L("高级")).font(.system(size: 13, weight: .regular)).foregroundStyle(Palette.secondary)
                         Spacer()
-                        if s == .speak && settings.speakEnabled && model.virtualMic == nil {
-                            Circle().fill(Palette.accent).frame(width: 6, height: 6)
-                        }
+                        Image(systemName: advancedOpen ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.tertiary)
                     }
                     .padding(.horizontal, 10).frame(height: 32)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(on ? Color.white : .clear))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(on ? Palette.line : .clear, lineWidth: 1))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .padding(.top, 6)
+                if advancedOpen {
+                    ForEach(Self.nooAdvanced) { s in sidebarButton(s) }
+                    if settings.diagnostics {
+                        Rectangle().fill(Palette.line).frame(height: 1).padding(.horizontal, 10).padding(.vertical, 6)
+                        sidebarButton(.diagnostics)
+                    }
+                }
+            } else {
+                ForEach(SettingsSection.allCases.filter { $0 != .diagnostics || settings.diagnostics }) { s in
+                    if s == .diagnostics {
+                        Rectangle().fill(Palette.line).frame(height: 1).padding(.horizontal, 10).padding(.vertical, 6)
+                    }
+                    sidebarButton(s)
+                }
             }
             Spacer()
-            HStack(spacing: 8) {
-                Text("诊断").font(.system(size: 12)).foregroundStyle(settings.diagnostics ? Palette.ink : Palette.secondary)
-                    .fixedSize()
-                Toggle("诊断", isOn: Binding(get: { settings.diagnostics }, set: { model.setDiagnostics($0) }))
-                    .toggleStyle(.switch).labelsHidden().controlSize(.mini).tint(Palette.ink)
-                Spacer()
-                Text(Self.version).font(.system(size: 11).monospacedDigit()).foregroundStyle(Palette.tertiary).fixedSize()
+            if !DevBuild.isNoo || advancedOpen {
+                HStack(spacing: 8) {
+                    Text(L("诊断")).font(.system(size: 12)).foregroundStyle(settings.diagnostics ? Palette.ink : Palette.secondary)
+                        .fixedSize()
+                    Toggle("诊断", isOn: Binding(get: { settings.diagnostics }, set: { model.setDiagnostics($0) }))
+                        .toggleStyle(.switch).labelsHidden().controlSize(.mini).tint(Palette.ink)
+                    Spacer()
+                    Text(Self.version).font(.system(size: 11).monospacedDigit()).foregroundStyle(Palette.tertiary).fixedSize()
+                }
+                .padding(.horizontal, 10).padding(.top, 10)
+                .overlay(alignment: .top) { Rectangle().fill(Palette.line).frame(height: 1) }
+            } else {
+                HStack {
+                    Spacer()
+                    Text(Self.version).font(.system(size: 11).monospacedDigit()).foregroundStyle(Palette.tertiary).fixedSize()
+                }
+                .padding(.horizontal, 10).padding(.top, 10)
+                .overlay(alignment: .top) { Rectangle().fill(Palette.line).frame(height: 1) }
             }
-            .padding(.horizontal, 10).padding(.top, 10)
-            .overlay(alignment: .top) { Rectangle().fill(Palette.line).frame(height: 1) }
         }
         .padding(.horizontal, 10).padding(.top, 44).padding(.bottom, 14)
+    }
+
+    private func sidebarButton(_ s: SettingsSection) -> some View {
+        let on = s == model.settingsSection
+        return Button { model.settingsSection = s } label: {
+            HStack(spacing: 10) {
+                Image(systemName: s.icon).font(.system(size: 13))
+                    .foregroundStyle(on ? Palette.accent : Palette.secondary).frame(width: 18)
+                Text(s.title).font(.system(size: 13, weight: on ? .semibold : .regular)).foregroundStyle(Palette.ink)
+                Spacer()
+                if s == .speak && settings.speakEnabled && model.virtualMic == nil {
+                    Circle().fill(Palette.accent).frame(width: 6, height: 6)
+                }
+            }
+            .padding(.horizontal, 10).frame(height: 32)
+            .background(RoundedRectangle(cornerRadius: 8).fill(on ? Color.white : .clear))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(on ? Palette.line : .clear, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
@@ -699,6 +751,18 @@ struct SettingsView: View {
     private var records: some View {
         VStack(alignment: .leading, spacing: 14) {
             SettingsCard {
+                SettingsRow(title: L("应用语言"),
+                            detail: AppLanguage.needsRelaunch(desired: settings.appLanguage)
+                                ? L("更改后需要重新打开应用") : L("界面文字的语言")) {
+                    PillMenu(value: AppLanguage.title(for: settings.appLanguage), options: AppLanguage.options) {
+                        settings.appLanguage = $0
+                    }
+                }
+                if AppLanguage.needsRelaunch(desired: settings.appLanguage) {
+                    SettingsRow(title: L("语言尚未生效"), detail: L("点右边重新打开后应用"), divider: true) {
+                        SoftButton(L("重新打开"), dark: true) { AppLanguage.relaunch() }
+                    }
+                }
                 SettingsRow(title: L("保存会议录音"), detail: L("只存在这台 Mac 上")) {
                     Toggle("保存会议录音", isOn: $settings.recordAudio)
                         .toggleStyle(.switch).labelsHidden().controlSize(.small).tint(Palette.ink)

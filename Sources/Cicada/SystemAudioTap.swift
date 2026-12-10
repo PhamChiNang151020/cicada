@@ -128,7 +128,7 @@ final class SystemAudioTap {
         stop()
 
         let desc = CATapDescription(stereoGlobalTapButExcludeProcesses: Self.ownProcessObject().map { [$0] } ?? [])
-        desc.name = "Cicada"
+        desc.name = DevBuild.isNoo ? "Noo Listen" : "Cicada"
         desc.isPrivate = true
 
         var tap = AudioObjectID(kAudioObjectUnknown)
@@ -140,7 +140,7 @@ final class SystemAudioTap {
 
         let aggregateUID = "com.wquguru.cicada.\(UUID().uuidString)"
         let aggregate: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "Cicada Tap",
+            kAudioAggregateDeviceNameKey: DevBuild.isNoo ? "Noo Listen Tap" : "Cicada Tap",
             kAudioAggregateDeviceUIDKey: aggregateUID,
             kAudioAggregateDeviceMainSubDeviceKey: outputUID,
             kAudioAggregateDeviceIsPrivateKey: true,

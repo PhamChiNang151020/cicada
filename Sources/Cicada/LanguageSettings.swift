@@ -14,7 +14,7 @@ struct LanguageSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            route
+            if !DevBuild.isNoo { route }
             group(L("听对方")) {
                 SettingsRow(title: L("对方说的语言"), detail: heardDetail) {
                     PillMenu(value: heardValue, options: [("auto", L("自动识别"))] + sourceLanguages.map { ($0.locale, $0.name) }) {
@@ -32,30 +32,32 @@ struct LanguageSettings: View {
                     }
                 }
             }
-            packGroup
+            if !DevBuild.isNoo { packGroup }
             group(L("纪要")) {
                 SettingsRow(title: L("纪要语言"), detail: L("实时纪要和完整版同一种语言"), divider: false) {
                     Segments(options: [("mine", L("我的语言 · \(targetName(settings.myLanguage))")), ("source", sourceTitle)],
                              value: settings.notesLanguage) { model.setNotesLanguage($0) }
                 }
             }
-            group(L("同声传译")) {
-                SettingsRow(title: L("我说"), detail: settings.speakEnabled ? nil : L("同声传译还没打开")) {
-                    PillMenu(value: settings.speakFromLang.name, options: sourceLanguages.map { ($0.locale, $0.name) }) {
-                        settings.speakFrom = $0
-                        model.speakFromChanged()
+            if !DevBuild.isNoo || settings.speakEnabled {
+                group(L("同声传译")) {
+                    SettingsRow(title: L("我说"), detail: settings.speakEnabled ? nil : L("同声传译还没打开")) {
+                        PillMenu(value: settings.speakFromLang.name, options: sourceLanguages.map { ($0.locale, $0.name) }) {
+                            settings.speakFrom = $0
+                            model.speakFromChanged()
+                        }
                     }
-                }
-                SettingsRow(title: L("对方听到"), detail: L("跟随对方时，对方说什么语言就翻成什么"), divider: false) {
-                    PillMenu(value: settings.speakTo == "room" ? L("跟随对方（\(targetName(model.speak.targetCode))）") : targetName(settings.speakTo),
-                             options: [("room", L("跟随对方"))] + targetLanguages.map { ($0.code, $0.name) }) {
-                        settings.speakTo = $0
-                        model.objectWillChange.send()
+                    SettingsRow(title: L("对方听到"), detail: L("跟随对方时，对方说什么语言就翻成什么"), divider: false) {
+                        PillMenu(value: settings.speakTo == "room" ? L("跟随对方（\(targetName(model.speak.targetCode))）") : targetName(settings.speakTo),
+                                 options: [("room", L("跟随对方"))] + targetLanguages.map { ($0.code, $0.name) }) {
+                            settings.speakTo = $0
+                            model.objectWillChange.send()
+                        }
                     }
                 }
             }
         }
-        .task { await refreshPackStatus() }
+        .task { if !DevBuild.isNoo { await refreshPackStatus() } }
         .modifier(TranslationDownloadModifier(
             source: downloadSource, target: downloadTarget, token: downloadToken
         ) {

@@ -73,8 +73,12 @@ final class AppModel: ObservableObject {
     @Published private(set) var languageNotInstalled = false
     @Published var outputs: [OutputDevice] = []
     @Published var speakPhase: SpeakEngine.Phase = .idle
-    @Published var settingsSection: SettingsSection =
-        SettingsSection(rawValue: UserDefaults.standard.string(forKey: "settingsSection") ?? "") ?? .speak {
+    @Published var settingsSection: SettingsSection = {
+        if let saved = SettingsSection(rawValue: UserDefaults.standard.string(forKey: "settingsSection") ?? "") {
+            return saved
+        }
+        return DevBuild.isNoo ? .overlay : .speak
+    }() {
         didSet {
             UserDefaults.standard.set(settingsSection.rawValue, forKey: "settingsSection")
             if settingsSection != oldValue { voicePickerOpen = false }
@@ -2703,9 +2707,7 @@ struct CicadaMain {
                 exit(1)
             }
         }
-        if Bundle.main.bundleIdentifier == "com.phamchinang.noolisten" {
-            UserDefaults.standard.set(["vi"], forKey: "AppleLanguages")
-        }
+        AppLanguage.applyAtLaunch()
         UserDefaults.standard.register(defaults: ["NSFullScreenMenuItemEverywhere": false])
         MainActor.assumeIsolated {
             let app = NSApplication.shared

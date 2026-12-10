@@ -5,7 +5,7 @@ struct UpdateBanner: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        if let update = updates.update {
+        if !DevBuild.isNoo, let update = updates.update {
             Group {
                 if model.running && updates.progress == nil && updates.failure == nil {
                     HStack(spacing: 8) {
@@ -70,12 +70,18 @@ struct AppRows: View {
                 Toggle("在 Dock 中显示", isOn: Binding(get: { model.settings.showInDock }, set: { model.settings.showInDock = $0 }))
                     .toggleStyle(.switch).labelsHidden().controlSize(.small).tint(Palette.ink)
             }
-            SettingsRow(title: L("版本 \(Updates.current)"), detail: checkDetail) {
-                if updates.update != nil {
-                    SoftButton(L("安装并重新打开"), dark: true) { updates.install(model: model) }
-                        .disabled(updates.progress != nil)
-                } else {
-                    SoftButton(L("检查更新")) { updates.checkNow() }.disabled(updates.check == .checking)
+            if DevBuild.isNoo {
+                SettingsRow(title: L("版本 \(Updates.current)"), detail: L("本版不自动检查更新")) {
+                    EmptyView()
+                }
+            } else {
+                SettingsRow(title: L("版本 \(Updates.current)"), detail: checkDetail) {
+                    if updates.update != nil {
+                        SoftButton(L("安装并重新打开"), dark: true) { updates.install(model: model) }
+                            .disabled(updates.progress != nil)
+                    } else {
+                        SoftButton(L("检查更新")) { updates.checkNow() }.disabled(updates.check == .checking)
+                    }
                 }
             }
             SettingsRow(title: L("首次引导"), divider: false) {

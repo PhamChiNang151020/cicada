@@ -1709,3 +1709,13 @@
 "下载中…" = "Downloading…";
 "基于 Cicada（wquguru/cicada，Apache-2.0）" = "Based on Cicada (wquguru/cicada, Apache-2.0)";
 "越南语" = "Vietnamese";
+
+/* App language / Noo */
+"应用语言" = "App language";
+"界面文字的语言" = "Language for the app’s UI";
+"更改后需要重新打开应用" = "Reopen the app to apply";
+"语言尚未生效" = "Language not applied yet";
+"点右边重新打开后应用" = "Click Reopen on the right to apply";
+"高级" = "Advanced";
+"本版不自动检查更新" = "This build does not check for updates";
+"在库里新建 Noo Listen 文件夹" = "A new Noo Listen folder inside it";

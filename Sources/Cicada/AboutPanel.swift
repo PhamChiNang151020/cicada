@@ -3,7 +3,12 @@ import AppKit
 @MainActor
 enum AboutPanel {
     static let website = URL(string: "https://cicada.indaloop.app/")!
-    static let issues = UpdateChecker.repository.appendingPathComponent("issues/new")
+    static let issues: URL = {
+        if DevBuild.isNoo {
+            return URL(string: "https://github.com/PhamChiNang151020/cicada/issues/new")!
+        }
+        return UpdateChecker.repository.appendingPathComponent("issues/new")
+    }()
 
     static func show() {
         NSApp.activate()
@@ -18,12 +23,18 @@ enum AboutPanel {
             .font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor, .paragraphStyle: centered,
         ]
         let text = NSMutableAttributedString(string: L("把 Mac 正在播放的声音变成实时双语字幕和会议纪要") + "\n", attributes: plain)
-        let links = [(L("网站"), website), ("GitHub", UpdateChecker.repository), (L("反馈问题"), issues)]
-        for (i, (title, url)) in links.enumerated() {
-            if i > 0 { text.append(NSAttributedString(string: "  ·  ", attributes: plain)) }
+        if DevBuild.isNoo {
             var linked = plain
-            linked[.link] = url
-            text.append(NSAttributedString(string: title, attributes: linked))
+            linked[.link] = issues
+            text.append(NSAttributedString(string: L("反馈问题"), attributes: linked))
+        } else {
+            let links = [(L("网站"), website), ("GitHub", UpdateChecker.repository), (L("反馈问题"), issues)]
+            for (i, (title, url)) in links.enumerated() {
+                if i > 0 { text.append(NSAttributedString(string: "  ·  ", attributes: plain)) }
+                var linked = plain
+                linked[.link] = url
+                text.append(NSAttributedString(string: title, attributes: linked))
+            }
         }
         var note = plain
         note[.foregroundColor] = NSColor.secondaryLabelColor

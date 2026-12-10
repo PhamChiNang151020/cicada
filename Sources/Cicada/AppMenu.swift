@@ -64,6 +64,8 @@ final class AppMenu: NSObject, NSMenuItemValidation {
         display.addItem(.separator())
         display.addItem(item(L("始终置顶"), #selector(toggleOnTop)))
         display.addItem(item(L("共享屏幕时对方可见"), #selector(toggleCapturable)))
+        display.addItem(.separator())
+        display.addItem(item(L("换回本机"), #selector(stopCloudHearing)))
         add(display, to: main)
 
         let edit = NSMenu(title: L("编辑"))
@@ -155,6 +157,8 @@ final class AppMenu: NSObject, NSMenuItemValidation {
         case #selector(toggleCapturable):
             item.state = model.settings.notesCapturable ? .on : .off
             return true
+        case #selector(stopCloudHearing):
+            return model.cloud.listening && !Recognition.cloudOnly
         case #selector(search):
             return notesWindow.isVisible
         case #selector(checkUpdates):
@@ -227,6 +231,8 @@ final class AppMenu: NSObject, NSMenuItemValidation {
         guard let model else { return }
         model.setNotesCapturable(!model.settings.notesCapturable)
     }
+
+    @objc private func stopCloudHearing() { model?.stopCloud() }
 
     @objc private func search() { model?.notesWindow.send(.search) }
 }

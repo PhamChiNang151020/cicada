@@ -853,6 +853,10 @@
 "切换显示方式" = "Switch display";
 "被其他应用占用了，点右边换一个" = "Taken by another app; click to change";
 "实时纪要 → 字幕条 → 不显示" = "Live notes → Subtitle bar → None";
+"字幕排版" = "Transcript layout";
+"对话气泡更易扫读；原文在上是以前的排法" = "Chat bubbles are easier to scan; stacked is the older layout";
+"对话气泡" = "Chat bubbles";
+"原文在上" = "Stacked";
 "录屏也一样；关着时只有你看得到纪要窗口" = "Recordings too. When off, only you see the notes window";
 "字幕条显示时机" = "Show subtitle bar";
 "安静多久后收起" = "Tuck away after quiet for";

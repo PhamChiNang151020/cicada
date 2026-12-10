@@ -802,7 +802,12 @@ struct NotesWindowView: View {
                 SpeakerStrip(model: model, session: s, editing: $editingVoice)
             }
             TranscriptListView(lines: lines, topics: engine.notes.topics, terms: searchTerms,
-                               currentMatch: ms.isEmpty ? nil : ms[currentIndex], live: live,
+                               currentMatch: ms.isEmpty ? nil : ms[currentIndex],
+                               bilingual: model.subtitles != "original",
+                               showSource: model.subtitles != "translation",
+                               showTranslation: model.subtitles != "original",
+                               chatLayout: model.settings.transcriptLayout != "stack",
+                               live: live,
                                partialShown: TranscriptPartial.shows(model.liveSource, live: live, after: lines.last?.src),
                                jumpTo: jumpTo, speakers: speakers, startedAt: store.liveStart,
                                identifying: model.identifyingLanguage,
@@ -810,7 +815,10 @@ struct NotesWindowView: View {
                                places: RecordList.heardBoth(lines), settling: model.settling, voicePending: model.voicePending,
                                onAssign: { ids, voice in if let s = session { model.assignLines(session: s.id, ids, to: voice) } },
                                onRevert: { lineID, fix in if let s = session { model.fixes.revert(fix, lineID: lineID, in: s.id) } }) {
-                LivePartialRow(model: model, startedAt: store.liveStart)
+                LivePartialRow(model: model, startedAt: store.liveStart,
+                               chatLayout: model.settings.transcriptLayout != "stack",
+                               showSource: model.subtitles != "translation",
+                               showTranslation: model.subtitles != "original")
             }
             .equatable()
         }

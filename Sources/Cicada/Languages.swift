@@ -90,3 +90,30 @@ func joiner(for code: String) -> String {
     (code.hasPrefix("zh") || code == "ja") ? "" : " "
 }
 
+func languageBase(_ code: String) -> String {
+    code.split(separator: "-").first.map(String.init) ?? code
+}
+
+func languageBadgeName(_ code: String) -> String {
+    let base = languageBase(code)
+    if let name = Locale(identifier: "en").localizedString(forLanguageCode: base) {
+        return name.uppercased()
+    }
+    return code.uppercased()
+}
+
+func languageFlag(_ code: String) -> String {
+    switch languageBase(code) {
+    case "en": "🇺🇸"
+    case "vi": "🇻🇳"
+    case "zh": code.contains("TW") || code.contains("Hant") ? "🇹🇼" : "🇨🇳"
+    case "ja": "🇯🇵"
+    case "ko": "🇰🇷"
+    case "es": "🇪🇸"
+    case "fr": "🇫🇷"
+    case "de": "🇩🇪"
+    case "pt": "🇧🇷"
+    default: "🏳️"
+    }
+}
+

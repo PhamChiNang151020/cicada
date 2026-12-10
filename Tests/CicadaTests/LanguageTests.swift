@@ -17,6 +17,15 @@ import Testing
         #expect(joiner(for: "en") == " ")
     }
 
+    @Test func languageBadgesFollowCodes() {
+        #expect(languageBadgeName("en-US") == "ENGLISH")
+        #expect(languageBadgeName("vi") == "VIETNAMESE")
+        #expect(languageFlag("en") == "🇺🇸")
+        #expect(languageFlag("vi-VN") == "🇻🇳")
+        #expect(languageFlag("zh-CN") == "🇨🇳")
+        #expect(languageFlag("zh-TW") == "🇹🇼")
+    }
+
     private let english = sourceLanguages.first { $0.code == "en" }!
     private let japanese = sourceLanguages.first { $0.code == "ja" }!
 

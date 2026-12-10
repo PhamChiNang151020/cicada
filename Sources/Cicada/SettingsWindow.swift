@@ -666,6 +666,13 @@ struct SettingsView: View {
             }
             Text("实时纪要").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.secondary).padding(.top, 4)
             SettingsCard {
+                SettingsRow(title: L("字幕排版"), detail: L("对话气泡更易扫读；原文在上是以前的排法")) {
+                    Segments(options: [("chat", L("对话气泡")), ("stack", L("原文在上"))],
+                             value: settings.transcriptLayout) {
+                        settings.transcriptLayout = $0
+                        model.overlayLayoutChanged()
+                    }
+                }
                 SettingsRow(title: L("共享屏幕时让对方看到"), detail: L("录屏也一样；关着时只有你看得到纪要窗口"), divider: false,
                             mark: AnyView(CapturableMark(on: settings.notesCapturable, size: 8).frame(width: 16, height: 16))) {
                     Toggle("共享屏幕时让对方看到", isOn: Binding(get: { settings.notesCapturable }, set: { model.setNotesCapturable($0) }))

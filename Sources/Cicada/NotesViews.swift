@@ -630,6 +630,9 @@ struct TranscriptListView<Partial: View>: View, Equatable {
     var terms: [String] = []
     var currentMatch: String?
     var bilingual = true
+    var showSource = true
+    var showTranslation = true
+    var chatLayout = true
     var live = false
     var partialShown = false
     var jumpTo: Double?
@@ -655,7 +658,8 @@ struct TranscriptListView<Partial: View>: View, Equatable {
 
     static func == (a: Self, b: Self) -> Bool {
         a.lines == b.lines && a.topics == b.topics && a.terms == b.terms && a.currentMatch == b.currentMatch
-            && a.bilingual == b.bilingual && a.live == b.live && a.partialShown == b.partialShown
+            && a.bilingual == b.bilingual && a.showSource == b.showSource && a.showTranslation == b.showTranslation
+            && a.chatLayout == b.chatLayout && a.live == b.live && a.partialShown == b.partialShown
             && a.jumpTo == b.jumpTo && a.speakers == b.speakers && a.startedAt == b.startedAt && a.voices == b.voices && a.marked == b.marked
             && a.identifying == b.identifying && a.places == b.places && a.settling == b.settling
             && a.voicePending == b.voicePending
@@ -842,41 +846,33 @@ struct TranscriptListView<Partial: View>: View, Equatable {
         let latest = live && ls.last?.id == lines.last?.id
         let dim = searching && !ls.contains(where: matches)
         let src = TranscriptParagraphs.joinFixed(ls)
-        let dst = TranscriptParagraphs.join(ls.compactMap { $0.dst != $0.src && $0.dst != $0.shown ? $0.dst : nil })
+        let dstText = TranscriptParagraphs.join(ls.compactMap { $0.dst != $0.src && $0.dst != $0.shown ? $0.dst : nil })
+        let dst = dstText.isEmpty ? nil : AttributedString(dstText)
         let fixed = ls.flatMap { l in (l.fixes ?? []).filter(\.applied).map { (l.id, $0) } }
-        return HStack(alignment: .top, spacing: 12) {
+        let wantTranslation = showTranslation
+        return HStack(alignment: .top, spacing: chatLayout ? 10 : 12) {
             Text(NotesEngine.clock(l.t)).font(.system(size: 12, weight: isMatch ? .semibold : .regular).monospacedDigit())
                 .foregroundStyle(latest || isMatch ? Palette.accentInk : Palette.tertiary)
                 .frame(width: l.t >= 3600 ? 56 : 40, alignment: .leading).padding(.top, 2)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    if !label {
-                    } else if l.speaker == "me" { MeTag() }
-                    else if onAssign != nil, !voices.isEmpty {
-                        Button { assigning = assigning == l.id ? nil : l.id } label: {
-                            HStack(spacing: 4) {
-                                if let n = speakers[l.id] { SpeakerTag(number: n) } else { UnknownSpeakerTag() }
-                                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(Palette.tertiary)
-                            }
-                            .padding(.horizontal, assigning == l.id ? 6 : 0).frame(height: 20)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(assigning == l.id ? Color.white : .clear))
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain).help(ls.count > 1 ? L("这段是谁说的") : L("这句是谁说的"))
+            VStack(alignment: .leading, spacing: chatLayout ? 8 : 4) {
+                metaRow(ls, label: label, latest: latest)
+                if chatLayout {
+                    ChatBubbleColumn(
+                        src: highlighted(src, current: isMatch),
+                        dst: wantTranslation ? dst.map { highlighted($0, current: isMatch) } : nil,
+                        srcLang: l.srcLang,
+                        dstLang: ls.compactMap(\.dstLang).last ?? l.dstLang,
+                        showSource: showSource,
+                        showTranslation: wantTranslation
+                    )
+                } else {
+                    if showSource {
+                        Text(highlighted(src, current: isMatch)).font(.system(size: 14)).lineSpacing(2).textSelection(.enabled)
                     }
-                    else if let n = speakers[l.id] { SpeakerTag(number: n) }
-                    else if !speakers.isEmpty { UnknownSpeakerTag() }
-                    if places, label, l.speaker != "me" { PlaceTag(line: l) }
-                    if live, ls.contains(where: { settling.contains($0.id) }) {
-                        Spacer(minLength: 4)
-                        Text("校准中").font(.system(size: 11)).foregroundStyle(Palette.tertiary)
-                            .help(L("文字稍后会再校准一次，字幕不受影响"))
+                    if wantTranslation, let dst {
+                        Text(highlighted(dst, current: isMatch)).font(.system(size: 13)).foregroundStyle(Palette.secondary)
+                            .lineSpacing(2).textSelection(.enabled)
                     }
-                }
-                Text(highlighted(src, current: isMatch)).font(.system(size: 14)).lineSpacing(2).textSelection(.enabled)
-                if bilingual, !dst.isEmpty {
-                    Text(highlighted(dst, current: isMatch)).font(.system(size: 13)).foregroundStyle(Palette.secondary)
-                        .lineSpacing(2).textSelection(.enabled)
                 }
                 if hovered == l.id || revealFixes || latest, !fixed.isEmpty, let onRevert {
                     FixedWords(fixes: fixed, onRevert: onRevert).padding(.top, 2)
@@ -892,7 +888,7 @@ struct TranscriptListView<Partial: View>: View, Equatable {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 12).padding(.vertical, 9)
+        .padding(.horizontal, 12).padding(.vertical, chatLayout ? 10 : 9)
         .background(RoundedRectangle(cornerRadius: 10).fill(
             assigning == l.id ? Palette.fill
             : latest || isMatch ? Palette.accentWash
@@ -901,6 +897,35 @@ struct TranscriptListView<Partial: View>: View, Equatable {
         .opacity(dim ? 0.5 : 1)
         .onHover { inside in
             if inside { hovered = l.id } else if hovered == l.id { hovered = nil }
+        }
+    }
+
+    @ViewBuilder
+    private func metaRow(_ ls: [TranscriptLine], label: Bool, latest _: Bool) -> some View {
+        let l = ls[0]
+        HStack(spacing: 6) {
+            if !label {
+            } else if l.speaker == "me" { MeTag() }
+            else if onAssign != nil, !voices.isEmpty {
+                Button { assigning = assigning == l.id ? nil : l.id } label: {
+                    HStack(spacing: 4) {
+                        if let n = speakers[l.id] { SpeakerTag(number: n) } else { UnknownSpeakerTag() }
+                        Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(Palette.tertiary)
+                    }
+                    .padding(.horizontal, assigning == l.id ? 6 : 0).frame(height: 20)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(assigning == l.id ? Color.white : .clear))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).help(ls.count > 1 ? L("这段是谁说的") : L("这句是谁说的"))
+            }
+            else if let n = speakers[l.id] { SpeakerTag(number: n) }
+            else if !speakers.isEmpty { UnknownSpeakerTag() }
+            if places, label, l.speaker != "me" { PlaceTag(line: l) }
+            if live, ls.contains(where: { settling.contains($0.id) }) {
+                Spacer(minLength: 4)
+                Text("校准中").font(.system(size: 11)).foregroundStyle(Palette.tertiary)
+                    .help(L("文字稍后会再校准一次，字幕不受影响"))
+            }
         }
     }
 
@@ -999,24 +1024,52 @@ enum TranscriptPartial {
 struct LivePartialRow: View {
     @ObservedObject var model: AppModel
     let startedAt: Date?
+    var chatLayout = true
+    var showSource = true
+    var showTranslation = true
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             let time = startedAt.map { max(0, ctx.date.timeIntervalSince($0)) }
-            HStack(alignment: .top, spacing: 12) {
+            let srcLang = model.listen.activeLang?.code
+                ?? model.meetingLanguage(model.store.liveID)
+                ?? "en"
+            let dstLang = model.listen.resolvedTarget
+            let src = model.liveSource
+            let dst = model.liveTranslation
+            let showDst = showTranslation && !dst.isEmpty && dst != src
+            HStack(alignment: .top, spacing: chatLayout ? 10 : 12) {
                 Text(time.map(NotesEngine.clock) ?? "").font(.system(size: 12).monospacedDigit())
                     .foregroundStyle(Palette.accentInk)
                     .frame(width: (time ?? 0) >= 3600 ? 56 : 40, alignment: .leading).padding(.top, 2)
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .lastTextBaseline, spacing: 0) {
-                        Text(model.liveSource).font(.system(size: 14)).foregroundStyle(Palette.secondary).lineSpacing(2)
-                        AnimatedDots().font(.system(size: 14)).foregroundStyle(Palette.secondary)
+                if chatLayout {
+                    ChatBubbleColumn(
+                        src: AttributedString(src),
+                        dst: showDst ? AttributedString(dst) : nil,
+                        srcLang: srcLang,
+                        dstLang: dstLang,
+                        showSource: showSource && !src.isEmpty,
+                        showTranslation: showDst,
+                        live: true,
+                        liveAccessory: AnyView(AnimatedDots().font(.system(size: 14)).foregroundStyle(Palette.secondary))
+                    )
+                } else {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if showSource {
+                            HStack(alignment: .lastTextBaseline, spacing: 0) {
+                                Text(src).font(.system(size: 14)).foregroundStyle(Palette.secondary).lineSpacing(2)
+                                AnimatedDots().font(.system(size: 14)).foregroundStyle(Palette.secondary)
+                            }
+                        }
+                        if showDst {
+                            Text(dst).font(.system(size: 13)).foregroundStyle(Palette.secondary).lineSpacing(2)
+                        }
+                        Text("正在说").font(.system(size: 11)).foregroundStyle(Palette.tertiary)
                     }
-                    Text("正在说").font(.system(size: 11)).foregroundStyle(Palette.tertiary)
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 12).padding(.vertical, 9)
+            .padding(.horizontal, 12).padding(.vertical, chatLayout ? 10 : 9)
         }
     }
 }

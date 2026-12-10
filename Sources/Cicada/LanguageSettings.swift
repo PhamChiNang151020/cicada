@@ -32,7 +32,7 @@ struct LanguageSettings: View {
                     }
                 }
             }
-            if !DevBuild.isNoo { packGroup }
+            if DevBuild.isNoo { compactPackGroup } else { packGroup }
             group(L("纪要")) {
                 SettingsRow(title: L("纪要语言"), detail: L("实时纪要和完整版同一种语言"), divider: false) {
                     Segments(options: [("mine", L("我的语言 · \(targetName(settings.myLanguage))")), ("source", sourceTitle)],
@@ -57,7 +57,10 @@ struct LanguageSettings: View {
                 }
             }
         }
-        .task { if !DevBuild.isNoo { await refreshPackStatus() } }
+        .task { await refreshPackStatus() }
+        .onChange(of: settings.target) { _, _ in
+            Task { await refreshPackStatus() }
+        }
         .modifier(TranslationDownloadModifier(
             source: downloadSource, target: downloadTarget, token: downloadToken
         ) {
@@ -79,6 +82,34 @@ struct LanguageSettings: View {
                     let last = i == targetLanguages.count - 1
                     SettingsRow(title: lang.name, detail: packDetail(status), divider: !last) {
                         packBadge(lang.code, status)
+                    }
+                }
+            }
+        }
+    }
+
+    private var compactPackCodes: [String] {
+        var codes: [String] = []
+        if targetLanguages.contains(where: { $0.code == "vi" }) { codes.append("vi") }
+        let current = model.listen.resolvedTarget
+        if targetLanguages.contains(where: { $0.code == current }), current != "vi", current != "en" {
+            codes.append(current)
+        }
+        return codes
+    }
+
+    private var compactPackGroup: some View {
+        let codes = compactPackCodes
+        return group(L("本机翻译语言包")) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(L("未下载时点右侧下载；也可在上面把“翻译成”设为 Tiếng Việt。"))
+                    .font(.system(size: 12)).foregroundStyle(Palette.secondary)
+                    .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 8)
+                ForEach(Array(codes.enumerated()), id: \.element) { i, code in
+                    let status = packStatus[code] ?? .unavailable
+                    let last = i == codes.count - 1
+                    SettingsRow(title: targetName(code), detail: packDetail(status), divider: !last) {
+                        packBadge(code, status)
                     }
                 }
             }

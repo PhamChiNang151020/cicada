@@ -1689,3 +1689,23 @@
 "听不到你自己说的话 · 顶部红色结束后消失" = "自分の声は入りません · 上部の赤は終了すると消えます";
 "先在知了里点开始听" = "先に Cicada で聞き取りを開始してください";
 "知了已结束收听" = "Cicada の聞き取りが終わりました";
+
+/* NooListen */
+"未命名文件夹" = "Untitled folder";
+"新建文件夹" = "New Folder";
+"重命名" = "Rename";
+"删除文件夹" = "Delete Folder";
+"移到文件夹" = "Move to Folder";
+"未分组" = "Ungrouped";
+"本机翻译语言包" = "On-device translation packs";
+"以英语为原文，检查各翻译语言是否已下载。未下载时点“需要下载”。" = "Using English as the source, check whether each translation language is downloaded. Tap “Needs download” when missing.";
+"已安装" = "Installed";
+"需要下载" = "Needs download";
+"本机不支持" = "Unsupported here";
+"需更新系统" = "Needs a newer system";
+"点右侧下载，系统会弹出提示" = "Tap the right side to download; macOS will show a prompt";
+"这台 Mac 的翻译不支持此语言对" = "This Mac's translation doesn't support this language pair";
+"需要支持 Apple 翻译的系统版本；也可打开系统设置手动下载" = "Needs a system version with Apple Translation; or open System Settings to download manually";
+"下载中…" = "Downloading…";
+"基于 Cicada（wquguru/cicada，Apache-2.0）" = "Based on Cicada (wquguru/cicada, Apache-2.0)";
+"越南语" = "Vietnamese";

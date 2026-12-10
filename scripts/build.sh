@@ -8,9 +8,13 @@ swift build -c release --product CicadaIcon
 BIN=$(swift build -c release --arch "$ARCH" --show-bin-path)
 HOST_BIN=$(swift build -c release --show-bin-path)
 
-APP=build/Cicada.app
+if [[ "${NOO:-}" == 1 ]]; then
+  APP="build/Noo Listen.app"
+else
+  APP=build/Cicada.app
+fi
 ICONSET=build/AppIcon.iconset
-rm -rf "$APP" "$ICONSET" build/LiveSubs.app
+rm -rf "$APP" "$ICONSET" build/LiveSubs.app build/Cicada.app "build/Noo Listen.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 cp "$BIN/Cicada" "$APP/Contents/MacOS/Cicada"
@@ -22,11 +26,26 @@ cp -R Resources/zh-Hans.lproj "$APP/Contents/Resources/zh-Hant.lproj"
 
 PLIST="$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $(tr -d '[:space:]' < VERSION)" "$PLIST"
-if [[ "${LIVE:-}" == 1 && "${RELEASE:-}" == 1 ]]; then
-  echo "LIVE=1 and RELEASE=1 cannot be used together" >&2
+
+MODES=0
+[[ "${LIVE:-}" == 1 ]] && MODES=$((MODES + 1))
+[[ "${NOO:-}" == 1 ]] && MODES=$((MODES + 1))
+[[ "${RELEASE:-}" == 1 ]] && MODES=$((MODES + 1))
+if [[ "$MODES" -gt 1 ]]; then
+  echo "LIVE=1, NOO=1 and RELEASE=1 are mutually exclusive" >&2
   exit 1
 fi
-if [[ "${LIVE:-}" == 1 ]]; then
+
+if [[ "${NOO:-}" == 1 ]]; then
+  /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.phamchinang.noolisten" \
+    -c "Set :CFBundleName Noo Listen" -c "Set :CFBundleDisplayName Noo Listen" \
+    -c "Set :CFBundleDevelopmentRegion vi" \
+    -c "Set :NSHumanReadableCopyright Copyright © 2026 Noo Listen (based on Cicada)" "$PLIST"
+  for f in "$APP"/Contents/Resources/*.lproj/InfoPlist.strings; do
+    [[ -f "$f" ]] || continue
+    /usr/bin/sed -i '' -E 's/^(CFBundle(Display)?Name = ")([^"]*)";/\1Noo Listen";/' "$f"
+  done
+elif [[ "${LIVE:-}" == 1 ]]; then
   /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.wquguru.cicada.live" \
     -c "Set :CFBundleName Cicada Live" -c "Set :CFBundleDisplayName Cicada Live" "$PLIST"
   sed -i '' -E 's/^(CFBundle(Display)?Name = ")([^"]*)";/\1\3 Live";/' \
@@ -45,7 +64,13 @@ if [[ -n "${BUILD_NUMBER:-}" ]]; then
 fi
 
 ICON_FLAGS=()
-[[ "${RELEASE:-}" == 1 || "${LIVE:-}" == 1 ]] || ICON_FLAGS=(--dev)
+if [[ "${NOO:-}" == 1 ]]; then
+  ICON_FLAGS=(--noo)
+elif [[ "${RELEASE:-}" == 1 || "${LIVE:-}" == 1 ]]; then
+  ICON_FLAGS=()
+else
+  ICON_FLAGS=(--dev)
+fi
 "$HOST_BIN/CicadaIcon" ${ICON_FLAGS[@]+"${ICON_FLAGS[@]}"} "$ICONSET"
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 

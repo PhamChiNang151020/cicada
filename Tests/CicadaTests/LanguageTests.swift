@@ -11,6 +11,12 @@ import Testing
         #expect(translationCode(forSystemLanguage: id) == code)
     }
 
+    @Test func targetLanguagesIncludeVietnamese() {
+        #expect(targetLanguages.contains { $0.code == "vi" })
+        #expect(targetName("vi") == "Tiếng Việt")
+        #expect(speakLocale(forLanguage: "vi") == "vi-VN")
+    }
+
     @Test func cjkJoinsWithoutSpaces() {
         #expect(joiner(for: "zh-CN") == "")
         #expect(joiner(for: "ja") == "")

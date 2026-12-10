@@ -127,15 +127,48 @@ func render(_ px: Int, dev: Bool, ios: Bool = false) -> Data {
     return rep.representation(using: .png, properties: [:])!
 }
 
+let teal = NSColor(srgbRed: 0.10, green: 0.55, blue: 0.58, alpha: 1)
+
+func renderNoo(_ px: Int) -> Data {
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8,
+                               samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                               bytesPerRow: 0, bitsPerPixel: 0)!
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    let s = CGFloat(px) / 1024
+    let body = NSRect(x: 100 * s, y: 100 * s, width: 824 * s, height: 824 * s)
+    let squircle = NSBezierPath(roundedRect: body, xRadius: 185 * s, yRadius: 185 * s)
+    let shadow = NSShadow()
+    shadow.shadowBlurRadius = 20 * s
+    shadow.shadowOffset = NSSize(width: 0, height: -8 * s)
+    shadow.shadowColor = NSColor.black.withAlphaComponent(0.25)
+    shadow.set()
+    teal.setFill()
+    squircle.fill()
+    NSShadow().set()
+
+    let font = NSFont.systemFont(ofSize: 420 * s, weight: .heavy)
+    let text = NSAttributedString(string: "N", attributes: [
+        .font: font, .foregroundColor: NSColor.white,
+    ])
+    let size = text.size()
+    text.draw(at: NSPoint(x: body.midX - size.width / 2, y: body.midY - size.height / 2 - 20 * s))
+    NSGraphicsContext.restoreGraphicsState()
+    return rep.representation(using: .png, properties: [:])!
+}
+
 let args = Array(CommandLine.arguments.dropFirst())
 let dev = args.contains("--dev")
+let noo = args.contains("--noo")
 if let i = args.firstIndex(of: "--ios"), i + 1 < args.count {
     try render(1024, dev: dev, ios: true).write(to: URL(fileURLWithPath: args[i + 1]))
     exit(0)
 }
-let out = URL(fileURLWithPath: args.first { $0 != "--dev" } ?? "AppIcon.iconset")
+let out = URL(fileURLWithPath: args.first { $0 != "--dev" && $0 != "--noo" } ?? "AppIcon.iconset")
 try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 for size in [16, 32, 128, 256, 512] {
-    try render(size, dev: dev).write(to: out.appendingPathComponent("icon_\(size)x\(size).png"))
-    try render(size * 2, dev: dev).write(to: out.appendingPathComponent("icon_\(size)x\(size)@2x.png"))
+    let png = noo ? renderNoo(size) : render(size, dev: dev)
+    let png2 = noo ? renderNoo(size * 2) : render(size * 2, dev: dev)
+    try png.write(to: out.appendingPathComponent("icon_\(size)x\(size).png"))
+    try png2.write(to: out.appendingPathComponent("icon_\(size)x\(size)@2x.png"))
 }

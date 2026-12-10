@@ -11,6 +11,7 @@ import UserNotifications
 final class AppModel: ObservableObject {
     let settings = AppSettings()
     let store = SessionStore()
+    let folders = SessionFolders()
     let overlay = OverlayController()
     let talkCombo = HotKey(id: 1, shortcut: .defaultTalk)
     let talkRight = RightOptionKey()
@@ -2400,6 +2401,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private var popoverClickMonitor: Any?
     private lazy var menu = AppMenu(model: model)
     private lazy var mainToolbar = MainToolbar(model: model)
+    private lazy var nooToolbar = NooToolbarController(model: model)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.appearance = NSAppearance(named: .aqua)
@@ -2428,7 +2430,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         }
         pollTimer = poll
         RunLoop.main.add(poll, forMode: .common)
-        if !UserDefaults.standard.bool(forKey: "onboarded") {
+        if DevBuild.isNoo {
+            UserDefaults.standard.set(true, forKey: "onboarded")
+            if model.settings.displayMode != "bar" { model.setDisplayMode("bar") }
+            nooToolbar.show()
+            model.overlay.reveal()
+        } else if !UserDefaults.standard.bool(forKey: "onboarded") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
                 MainActor.assumeIsolated { self?.showOnboarding() }
             }
@@ -2486,6 +2493,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if DevBuild.isNoo {
+            nooToolbar.show()
+            model.overlay.reveal()
+            NSApp.activate()
+            return false
+        }
         let open = [mainWindow, settingsWindow, onboardingWindow].compactMap { $0 }.filter { $0.isVisible || $0.isMiniaturized }
         if open.isEmpty { showMainWindow() } else { open.forEach { $0.deminiaturize(nil) }; NSApp.activate() }
         return false
@@ -2562,13 +2575,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             w.isReleasedWhenClosed = false
             w.minSize = NSSize(width: 760, height: 480)
             w.delegate = self
-            w.contentView = NSHostingView(rootView: MainWindowView(model: model, store: model.store, settings: model.settings,
-                                                                   importer: model.importer))
+            w.contentView = NSHostingView(rootView: MainWindowView(model: model, store: model.store, folders: model.folders,
+                                                                   settings: model.settings, importer: model.importer))
             w.toolbar = mainToolbar.make()
             w.toolbarStyle = .unified
             w.titlebarSeparatorStyle = .none
             w.center()
-            w.setFrameAutosaveName("LiveSubsMain")
+            w.setFrameAutosaveName(DevBuild.isNoo ? "NooListenMain" : "LiveSubsMain")
             mainWindow = w
         }
         NSApp.setActivationPolicy(.regular)
@@ -2589,7 +2602,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             w.delegate = self
             w.contentView = NSHostingView(rootView: SettingsView(model: model, settings: model.settings, installer: model.installer))
             w.center()
-            w.setFrameAutosaveName("LiveSubsSettings")
+            w.setFrameAutosaveName(DevBuild.isNoo ? "NooListenSettings" : "LiveSubsSettings")
             settingsWindow = w
         }
         model.refreshOutputs()
@@ -2689,6 +2702,9 @@ struct CicadaMain {
                 FileHandle.standardError.write("render failed: \(error)\n".data(using: .utf8)!)
                 exit(1)
             }
+        }
+        if Bundle.main.bundleIdentifier == "com.phamchinang.noolisten" {
+            UserDefaults.standard.set(["vi"], forKey: "AppleLanguages")
         }
         UserDefaults.standard.register(defaults: ["NSFullScreenMenuItemEverywhere": false])
         MainActor.assumeIsolated {

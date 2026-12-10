@@ -1,0 +1,11 @@
+CFBundleName = "Noo Listen";
+CFBundleDisplayName = "Noo Listen";
+NSAudioCaptureUsageDescription = "Noo Listen đọc âm thanh Mac đang phát để tạo phụ đề trực tiếp.";
+NSMicrophoneUsageDescription = "Khi giữ phím nói, Noo Listen dùng micro để dịch lời bạn. Khi nghe phòng họp, micro nghe người trong phòng.";
+NSSpeechRecognitionUsageDescription = "Noo Listen dùng nhận dạng giọng nói để chuyển âm thanh thành chữ.";
+NSLocalNetworkUsageDescription = "Chỉ để kết nối máy chủ AI trên mạng cục bộ bạn chỉ định. Noo Listen không tìm hay kết nối thiết bị khác.";
+NSDocumentsFolderUsageDescription = "Để lưu ghi chú và bản ghi chữ vào thư mục bạn chọn.";
+NSDesktopFolderUsageDescription = "Để lưu ghi chú và bản ghi chữ vào thư mục bạn chọn.";
+NSDownloadsFolderUsageDescription = "Để lưu ghi chú và bản ghi chữ vào thư mục bạn chọn.";
+NSRemovableVolumesUsageDescription = "Để lưu ghi chú và bản ghi chữ vào thư mục bạn chọn.";
+NSNetworkVolumesUsageDescription = "Để lưu ghi chú và bản ghi chữ vào thư mục bạn chọn.";

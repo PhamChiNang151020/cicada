@@ -1,8 +1,16 @@
 import SwiftUI
+#if canImport(Translation)
+import Translation
+#endif
 
 struct LanguageSettings: View {
     @ObservedObject var model: AppModel
     @ObservedObject var settings: AppSettings
+    @State private var packStatus: [String: TranslationPackStatus] = [:]
+    @State private var downloadSource = ""
+    @State private var downloadTarget = ""
+    @State private var downloadToken = 0
+    @State private var downloadBusy: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -24,6 +32,7 @@ struct LanguageSettings: View {
                     }
                 }
             }
+            packGroup
             group(L("纪要")) {
                 SettingsRow(title: L("纪要语言"), detail: L("实时纪要和完整版同一种语言"), divider: false) {
                     Segments(options: [("mine", L("我的语言 · \(targetName(settings.myLanguage))")), ("source", sourceTitle)],
@@ -46,6 +55,102 @@ struct LanguageSettings: View {
                 }
             }
         }
+        .task { await refreshPackStatus() }
+        .modifier(TranslationDownloadModifier(
+            source: downloadSource, target: downloadTarget, token: downloadToken
+        ) {
+            await refreshPackStatus()
+            downloadBusy = nil
+        })
+    }
+
+    // MARK: Pack status
+
+    private var packGroup: some View {
+        group(L("本机翻译语言包")) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(L("以英语为原文，检查各翻译语言是否已下载。未下载时点“需要下载”。"))
+                    .font(.system(size: 12)).foregroundStyle(Palette.secondary)
+                    .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 8)
+                ForEach(Array(targetLanguages.enumerated()), id: \.element.code) { i, lang in
+                    let status = packStatus[lang.code] ?? .unavailable
+                    let last = i == targetLanguages.count - 1
+                    SettingsRow(title: lang.name, detail: packDetail(status), divider: !last) {
+                        packBadge(lang.code, status)
+                    }
+                }
+            }
+        }
+    }
+
+    private func packDetail(_ status: TranslationPackStatus) -> String? {
+        switch status {
+        case .needsDownload: return L("点右侧下载，系统会弹出提示")
+        case .unsupported: return L("这台 Mac 的翻译不支持此语言对")
+        case .unavailable: return L("需要支持 Apple 翻译的系统版本；也可打开系统设置手动下载")
+        case .installed: return nil
+        }
+    }
+
+    @ViewBuilder
+    private func packBadge(_ code: String, _ status: TranslationPackStatus) -> some View {
+        switch status {
+        case .installed:
+            Text(TranslationPacks.label(status))
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Palette.ok)
+                .padding(.horizontal, 10).frame(height: 24)
+                .background(Capsule().fill(Palette.okPale))
+        case .needsDownload:
+            Button {
+                requestDownload(code)
+            } label: {
+                Text(downloadBusy == code ? L("下载中…") : L("需要下载"))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10).frame(height: 24)
+                    .background(Capsule().fill(Palette.accent))
+            }
+            .buttonStyle(.plain)
+            .disabled(downloadBusy != nil)
+        case .unsupported:
+            Text(TranslationPacks.label(status))
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Palette.secondary)
+        case .unavailable:
+            Button {
+                TranslationPacks.openSystemTranslationSettings()
+            } label: {
+                Text(L("打开系统设置"))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
+                    .padding(.horizontal, 10).frame(height: 24)
+                    .background(Capsule().fill(Palette.fill))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func requestDownload(_ code: String) {
+        #if canImport(Translation)
+        if #available(macOS 26, *) {
+            downloadBusy = code
+            downloadSource = TranslationPacks.appleCode(TranslationPacks.probeSourceCode)
+            downloadTarget = TranslationPacks.appleCode(code)
+            downloadToken += 1
+            return
+        }
+        #endif
+        downloadBusy = nil
+        TranslationPacks.openSystemTranslationSettings()
+    }
+
+    private func refreshPackStatus() async {
+        var next: [String: TranslationPackStatus] = [:]
+        for lang in targetLanguages {
+            next[lang.code] = await TranslationPacks.status(forTarget: lang.code)
+        }
+        packStatus = next
     }
 
     // MARK: The route
@@ -144,3 +249,61 @@ struct LanguageSettings: View {
         return targetName(settings.myLanguage)
     }
 }
+
+private struct TranslationDownloadModifier: ViewModifier {
+    var source: String
+    var target: String
+    var token: Int
+    var onDone: () async -> Void
+
+    func body(content: Content) -> some View {
+        #if canImport(Translation)
+        if #available(macOS 26, *) {
+            content.background {
+                PackDownloadHost(source: source, target: target, token: token, onDone: onDone)
+            }
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+}
+
+#if canImport(Translation)
+@available(macOS 26, *)
+private struct PackDownloadHost: View {
+    var source: String
+    var target: String
+    var token: Int
+    var onDone: () async -> Void
+    @State private var configuration: TranslationSession.Configuration?
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+            .translationTask(configuration) { session in
+                do {
+                    try await session.prepareTranslation()
+                } catch {
+                    debugLog("translation pack download: \(error)")
+                    await MainActor.run { TranslationPacks.openSystemTranslationSettings() }
+                }
+                await onDone()
+            }
+            .onChange(of: token) { _, value in
+                guard value > 0, !source.isEmpty, !target.isEmpty else { return }
+                if configuration != nil {
+                    configuration?.invalidate()
+                }
+                configuration = TranslationSession.Configuration(
+                    source: Locale.Language(identifier: source),
+                    target: Locale.Language(identifier: target)
+                )
+            }
+    }
+}
+#endif
+

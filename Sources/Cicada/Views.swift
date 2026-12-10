@@ -760,6 +760,7 @@ struct PanelAction: View {
 struct MainWindowView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var store: SessionStore
+    @ObservedObject var folders: SessionFolders
     @ObservedObject var settings: AppSettings
     @ObservedObject var importer: FileImporter
     @StateObject private var player = RecordingPlayer()
@@ -781,6 +782,12 @@ struct MainWindowView: View {
     @State private var editingStart = ""
     @State private var hoveredLine: String?
     @State private var wordClick = WordClick()
+    @State private var renamingID: String?
+    @State private var renameDraft = ""
+    @FocusState private var renameFocused: Bool
+    @State private var renamingFolderID: String?
+    @State private var folderDraft = ""
+    @FocusState private var folderFocused: Bool
 
     private var sideBySide: Bool { showQuotes && wideEnough }
     private var wideEnough: Bool { detailWidth >= 940 }
@@ -845,6 +852,7 @@ struct MainWindowView: View {
         .onChange(of: store.liveID) { _, _ in loadPlayer() }
         .onChange(of: store.audioFinished) { _, id in if id == current?.id { player.unload(); loadPlayer() } }
         .onAppear {
+            folders.prune(existing: Set(store.sessions.map(\.id)))
             wordClick.install(line: { hoveredLine.flatMap { id in editingLine == id ? nil : id } }) { id in
                 guard let s = current, player.sessionID == s.id, player.ready,
                       let l = s.lines.first(where: { $0.id == id }) else { return }
@@ -878,6 +886,11 @@ struct MainWindowView: View {
 
     // MARK: Sidebar
 
+    private var ungroupedFiltered: [Session] {
+        let grouped = Set(folders.folders.flatMap(\.sessionIDs))
+        return filtered.filter { !grouped.contains($0.id) }
+    }
+
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
@@ -896,13 +909,33 @@ struct MainWindowView: View {
             .padding(.bottom, query.isEmpty || matches.isEmpty ? 6 : 0)
             if !query.isEmpty, !matches.isEmpty { matchBar }
 
+            HStack(spacing: 8) {
+                Button {
+                    let f = folders.create(named: L("未命名文件夹"))
+                    renamingFolderID = f.id
+                    folderDraft = f.name
+                    folderFocused = true
+                } label: {
+                    Label(L("新建文件夹"), systemImage: "folder.badge.plus")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Palette.secondary)
+                }
+                .buttonStyle(.plain)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12).padding(.bottom, 2)
+
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
-                    let all = RecordList.groups(filtered)
+                    ForEach(folders.folders) { folder in
+                        folderSection(folder)
+                    }
+
+                    let all = RecordList.groups(ungroupedFiltered)
                     let folded = query.isEmpty && !showOlder && all.count > 1
                     ForEach(Array((folded ? Array(all.prefix(1)) : all).enumerated()), id: \.element.title) { i, g in
                         Text(g.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.secondary)
-                            .padding(.horizontal, 12).padding(.top, i == 0 ? 0 : 18).padding(.bottom, 6)
+                            .padding(.horizontal, 12).padding(.top, i == 0 && folders.folders.isEmpty ? 0 : 18).padding(.bottom, 6)
                         ForEach(g.sessions) { sessionRow($0) }
                     }
                     if query.isEmpty && all.count > 1 {
@@ -930,8 +963,87 @@ struct MainWindowView: View {
         }
         .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 14)
         .onChange(of: selection) { _, id in
-            if let id, let first = RecordList.groups(filtered).first, !first.sessions.contains(where: { $0.id == id }) { showOlder = true }
+            if let id, let first = RecordList.groups(ungroupedFiltered).first, !first.sessions.contains(where: { $0.id == id }) {
+                if folders.folderID(containing: id) == nil { showOlder = true }
+            }
         }
+        .onChange(of: store.sessions.map(\.id)) { _, ids in
+            folders.prune(existing: Set(ids))
+        }
+    }
+
+    @ViewBuilder
+    private func folderSection(_ folder: SessionFolder) -> some View {
+        let open = !folders.isCollapsed(folder.id)
+        let sessions = folder.sessionIDs.compactMap { id in filtered.first { $0.id == id } }
+        HStack(spacing: 6) {
+            Button {
+                withAnimation(.easeOut(duration: 0.15)) { folders.toggleCollapsed(folder.id) }
+            } label: {
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
+                    .rotationEffect(.degrees(open ? 90 : 0))
+                    .frame(width: 14, height: 14)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Image(systemName: "folder.fill").font(.system(size: 11))
+            if renamingFolderID == folder.id {
+                TextField("", text: $folderDraft)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12, weight: .semibold))
+                    .focused($folderFocused)
+                    .onSubmit { commitFolderRename(folder.id) }
+                    .onExitCommand {
+                        renamingFolderID = nil
+                        folderDraft = ""
+                    }
+            } else {
+                Text(folder.name).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                    .onTapGesture(count: 2) {
+                        renamingFolderID = folder.id
+                        folderDraft = folder.name
+                        folderFocused = true
+                    }
+            }
+            Spacer(minLength: 0)
+            Text("\(sessions.count)").font(.system(size: 11)).foregroundStyle(Palette.tertiary)
+        }
+        .foregroundStyle(Palette.secondary)
+        .padding(.horizontal, 12).padding(.vertical, 7)
+        .contentShape(Rectangle())
+        .contextMenu {
+            Button(L("重命名")) {
+                renamingFolderID = folder.id
+                folderDraft = folder.name
+                folderFocused = true
+            }
+            Button(L("删除文件夹"), role: .destructive) { folders.delete(folder.id) }
+        }
+        .dropDestination(for: String.self) { items, _ in
+            guard let id = items.first else { return false }
+            folders.move(session: id, to: folder.id)
+            return true
+        }
+        if open {
+            ForEach(sessions) { sessionRow($0) }
+        }
+    }
+
+    private func commitFolderRename(_ id: String) {
+        folders.rename(id, to: folderDraft)
+        renamingFolderID = nil
+        folderDraft = ""
+    }
+
+    private func beginRename(_ s: Session) {
+        renamingID = s.id
+        renameDraft = RecordList.untitled(s) ? "" : RecordList.listTitle(s)
+        renameFocused = true
+    }
+
+    private func commitRename(_ id: String) {
+        defer { renamingID = nil; renameDraft = "" }
+        store.rename(id, to: renameDraft)
     }
 
     private var matchBar: some View {
@@ -957,6 +1069,7 @@ struct MainWindowView: View {
     private func sessionRow(_ s: Session) -> some View {
         let selected = s.id == (selection ?? store.sessions.first?.id)
         let live = s.id == store.liveID
+        let renaming = renamingID == s.id
         return Button {
             selection = s.id
         } label: {
@@ -978,9 +1091,25 @@ struct MainWindowView: View {
                     Image(systemName: "mic").font(.system(size: 11)).foregroundStyle(Palette.secondary)
                         .help(L("会议室"))
                 }
-                Text(RecordList.untitled(s) ? L("未命名会议") : RecordList.listTitle(s))
-                    .font(.system(size: 13, weight: selected ? .semibold : .regular))
-                    .foregroundStyle(selected || live ? Palette.ink : Palette.secondary).lineLimit(1)
+                if renaming {
+                    TextField("", text: $renameDraft)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Palette.ink)
+                        .focused($renameFocused)
+                        .onSubmit { commitRename(s.id) }
+                        .onExitCommand {
+                            renamingID = nil
+                            renameDraft = ""
+                        }
+                        .onChange(of: renameFocused) { _, on in
+                            if !on, renamingID == s.id { commitRename(s.id) }
+                        }
+                } else {
+                    Text(RecordList.untitled(s) ? L("未命名会议") : RecordList.listTitle(s))
+                        .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                        .foregroundStyle(selected || live ? Palette.ink : Palette.secondary).lineLimit(1)
+                }
                 Spacer(minLength: 0)
                 if let status = importer.status(of: s) { Tag(rowTag(status), live: status == .running) }
             }
@@ -991,7 +1120,18 @@ struct MainWindowView: View {
         }
         .help(live ? L("正在记录") : [RecordList.when(s), RecordList.length(s)].joined(separator: " · "))
         .buttonStyle(.plain)
+        .simultaneousGesture(TapGesture(count: 2).onEnded { beginRename(s) })
+        .draggable(s.id)
         .contextMenu {
+            Button(L("重命名")) { beginRename(s) }
+            if !folders.folders.isEmpty {
+                Menu(L("移到文件夹")) {
+                    Button(L("未分组")) { folders.move(session: s.id, to: nil) }
+                    ForEach(folders.folders) { folder in
+                        Button(folder.name) { folders.move(session: s.id, to: folder.id) }
+                    }
+                }
+            }
             if let path = s.sourcePath, FileManager.default.fileExists(atPath: path) {
                 Button("显示原文件") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
             }

@@ -23,6 +23,7 @@ let targetLanguages: [Lang] = [
     .init(name: "简体中文", locale: "zh-Hans", code: "zh-CN"),
     .init(name: "繁體中文", locale: "zh-Hant", code: "zh-TW"),
     .init(name: "English", locale: "en", code: "en"),
+    .init(name: "Tiếng Việt", locale: "vi", code: "vi"),
     .init(name: "日本語", locale: "ja", code: "ja"),
     .init(name: "한국어", locale: "ko", code: "ko"),
     .init(name: "Español", locale: "es", code: "es"),
@@ -78,6 +79,7 @@ func initialSourceLanguage(candidates: [Lang], last: String?, systemLanguages pr
 
 func speakLocale(forLanguage code: String) -> String {
     if code.hasPrefix("zh") { return "zh-CN" }
+    if code == "vi" { return "vi-VN" }
     return sourceLanguages.first { $0.code == code }?.locale ?? "en-US"
 }
 

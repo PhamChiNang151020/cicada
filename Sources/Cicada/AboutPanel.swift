@@ -29,6 +29,9 @@ enum AboutPanel {
         note[.foregroundColor] = NSColor.secondaryLabelColor
         note[.font] = NSFont.systemFont(ofSize: 10)
         text.append(NSAttributedString(string: "\n" + L("声纹模型：WeSpeaker ResNet34-LM（VoxCeleb），CC BY 4.0"), attributes: note))
+        if DevBuild.isNoo {
+            text.append(NSAttributedString(string: "\n" + L("基于 Cicada（wquguru/cicada，Apache-2.0）"), attributes: note))
+        }
         if let dev = DevBuild.label {
             var secondary = plain
             secondary[.foregroundColor] = NSColor.secondaryLabelColor

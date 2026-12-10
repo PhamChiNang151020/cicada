@@ -39,8 +39,8 @@ struct PlaceTag: View {
 struct MeTag: View {
     var body: some View {
         HStack(spacing: 5) {
-            Text("你").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.accentInk)
-            Text("同传").font(.system(size: 10, weight: .medium)).foregroundStyle(Palette.accentInk)
+            Text(L("你")).font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.accentInk)
+            Text(L("同传")).font(.system(size: 10, weight: .medium)).foregroundStyle(Palette.accentInk)
                 .padding(.horizontal, 5).padding(.vertical, 1)
                 .overlay(RoundedRectangle(cornerRadius: 4).stroke(Palette.accent.opacity(0.45), lineWidth: 1))
         }
@@ -52,7 +52,7 @@ struct UnknownSpeakerTag: View {
     var body: some View {
         HStack(spacing: 5) {
             Circle().strokeBorder(Palette.tertiary, lineWidth: 1).frame(width: 6, height: 6)
-            Text("未识别").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.tertiary)
+            Text(L("未识别")).font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.tertiary)
         }
         .help(L("没认出是谁：太短，或和已知的声音都不像"))
     }

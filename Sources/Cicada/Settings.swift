@@ -218,6 +218,10 @@ final class AppSettings: ObservableObject {
         didSet { save() }
     }
 
+    @Published var appLanguage: String {
+        didSet { save() }
+    }
+
     var debug: Bool { defaults.bool(forKey: "debug") }
 
     init() {
@@ -274,6 +278,11 @@ final class AppSettings: ObservableObject {
         autoMicOnStart = defaults.bool(forKey: "autoMicOnStart")
         roomMicUID = defaults.string(forKey: "roomMicUID") ?? ""
         diagnostics = defaults.object(forKey: "diagnostics") as? Bool ?? DevBuild.isDev
+        if defaults.object(forKey: AppLanguage.key) == nil {
+            appLanguage = DevBuild.isNoo ? "vi" : ""
+        } else {
+            appLanguage = defaults.string(forKey: AppLanguage.key) ?? ""
+        }
         notesCapturable = defaults.bool(forKey: "notesCapturable")
         fixMisheard = defaults.object(forKey: "fixMisheard") as? Bool ?? true
         askNames = defaults.object(forKey: "askNames") as? Bool ?? true
@@ -339,6 +348,7 @@ final class AppSettings: ObservableObject {
         defaults.set(autoMicOnStart, forKey: "autoMicOnStart")
         defaults.set(roomMicUID, forKey: "roomMicUID")
         defaults.set(diagnostics, forKey: "diagnostics")
+        defaults.set(appLanguage, forKey: AppLanguage.key)
         defaults.set(notesCapturable, forKey: "notesCapturable")
         defaults.set(speakerVoices, forKey: "speakerVoices")
         defaults.set(speakerEveryLine, forKey: "speakerEveryLine")

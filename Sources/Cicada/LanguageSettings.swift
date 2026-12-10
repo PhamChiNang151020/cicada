@@ -14,7 +14,7 @@ struct LanguageSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            route
+            if !DevBuild.isNoo { route }
             group(L("听对方")) {
                 SettingsRow(title: L("对方说的语言"), detail: heardDetail) {
                     PillMenu(value: heardValue, options: [("auto", L("自动识别"))] + sourceLanguages.map { ($0.locale, $0.name) }) {
@@ -32,30 +32,35 @@ struct LanguageSettings: View {
                     }
                 }
             }
-            packGroup
+            if DevBuild.isNoo { compactPackGroup } else { packGroup }
             group(L("纪要")) {
                 SettingsRow(title: L("纪要语言"), detail: L("实时纪要和完整版同一种语言"), divider: false) {
                     Segments(options: [("mine", L("我的语言 · \(targetName(settings.myLanguage))")), ("source", sourceTitle)],
                              value: settings.notesLanguage) { model.setNotesLanguage($0) }
                 }
             }
-            group(L("同声传译")) {
-                SettingsRow(title: L("我说"), detail: settings.speakEnabled ? nil : L("同声传译还没打开")) {
-                    PillMenu(value: settings.speakFromLang.name, options: sourceLanguages.map { ($0.locale, $0.name) }) {
-                        settings.speakFrom = $0
-                        model.speakFromChanged()
+            if !DevBuild.isNoo || settings.speakEnabled {
+                group(L("同声传译")) {
+                    SettingsRow(title: L("我说"), detail: settings.speakEnabled ? nil : L("同声传译还没打开")) {
+                        PillMenu(value: settings.speakFromLang.name, options: sourceLanguages.map { ($0.locale, $0.name) }) {
+                            settings.speakFrom = $0
+                            model.speakFromChanged()
+                        }
                     }
-                }
-                SettingsRow(title: L("对方听到"), detail: L("跟随对方时，对方说什么语言就翻成什么"), divider: false) {
-                    PillMenu(value: settings.speakTo == "room" ? L("跟随对方（\(targetName(model.speak.targetCode))）") : targetName(settings.speakTo),
-                             options: [("room", L("跟随对方"))] + targetLanguages.map { ($0.code, $0.name) }) {
-                        settings.speakTo = $0
-                        model.objectWillChange.send()
+                    SettingsRow(title: L("对方听到"), detail: L("跟随对方时，对方说什么语言就翻成什么"), divider: false) {
+                        PillMenu(value: settings.speakTo == "room" ? L("跟随对方（\(targetName(model.speak.targetCode))）") : targetName(settings.speakTo),
+                                 options: [("room", L("跟随对方"))] + targetLanguages.map { ($0.code, $0.name) }) {
+                            settings.speakTo = $0
+                            model.objectWillChange.send()
+                        }
                     }
                 }
             }
         }
         .task { await refreshPackStatus() }
+        .onChange(of: settings.target) { _, _ in
+            Task { await refreshPackStatus() }
+        }
         .modifier(TranslationDownloadModifier(
             source: downloadSource, target: downloadTarget, token: downloadToken
         ) {
@@ -77,6 +82,34 @@ struct LanguageSettings: View {
                     let last = i == targetLanguages.count - 1
                     SettingsRow(title: lang.name, detail: packDetail(status), divider: !last) {
                         packBadge(lang.code, status)
+                    }
+                }
+            }
+        }
+    }
+
+    private var compactPackCodes: [String] {
+        var codes: [String] = []
+        if targetLanguages.contains(where: { $0.code == "vi" }) { codes.append("vi") }
+        let current = model.listen.resolvedTarget
+        if targetLanguages.contains(where: { $0.code == current }), current != "vi", current != "en" {
+            codes.append(current)
+        }
+        return codes
+    }
+
+    private var compactPackGroup: some View {
+        let codes = compactPackCodes
+        return group(L("本机翻译语言包")) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(L("未下载时点右侧下载；也可在上面把“翻译成”设为 Tiếng Việt。"))
+                    .font(.system(size: 12)).foregroundStyle(Palette.secondary)
+                    .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 8)
+                ForEach(Array(codes.enumerated()), id: \.element) { i, code in
+                    let status = packStatus[code] ?? .unavailable
+                    let last = i == codes.count - 1
+                    SettingsRow(title: targetName(code), detail: packDetail(status), divider: !last) {
+                        packBadge(code, status)
                     }
                 }
             }

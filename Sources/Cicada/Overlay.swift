@@ -51,15 +51,19 @@ final class OverlayController {
     private var stillFor = 0.0
     private static let pollInterval = 0.05
 
-    private var width: CGFloat = 900
-    private var fontSize: CGFloat = 28
+    private var width: CGFloat = 520
+    private var fontSize: CGFloat = 18
     private var origin = NSPoint.zero
     private var screenKey = ""
 
-    static let margin: CGFloat = 10
+    static let margin: CGFloat = 8
+    static let defaultWidth: CGFloat = 520
+    static let defaultFont: CGFloat = 18
+    static let minWidth: CGFloat = 320
+    static let maxFont: CGFloat = 36
 
     init() {
-        view = OverlayView(frame: NSRect(x: 0, y: 0, width: 900, height: 160))
+        view = OverlayView(frame: NSRect(x: 0, y: 0, width: 520, height: 120))
         panel = OverlayPanel(contentRect: view.frame, styleMask: [.borderless, .nonactivatingPanel],
                              backing: .buffered, defer: false)
         panel.level = .screenSaver
@@ -300,9 +304,9 @@ final class OverlayController {
 
     private func defaults(on screen: NSScreen) {
         let v = screen.visibleFrame
-        width = min(1000, v.width - 160)
-        fontSize = 28
-        origin = NSPoint(x: v.midX - width / 2, y: v.minY + 56)
+        width = min(Self.defaultWidth, max(Self.minWidth, v.width - 200))
+        fontSize = Self.defaultFont
+        origin = NSPoint(x: v.midX - width / 2, y: v.minY + 48)
     }
 
     private func restore() {
@@ -364,11 +368,20 @@ final class OverlayController {
     }
 
     private func pollHover() {
-        guard isShown, !manualHidden, view.dragMode == nil else { return }
+        guard isShown, !manualHidden else { return }
         let mouse = NSEvent.mouseLocation
         let moved = hypot(mouse.x - lastMouse.x, mouse.y - lastMouse.y) > 2
         lastMouse = mouse
         let dt = Self.pollInterval
+        let dragging = view.dragMode != nil
+        let overHandle = !dragging && handleFrame.insetBy(dx: -4, dy: -4).contains(mouse)
+        let overMic = !dragging && view.hover && micFrame.insetBy(dx: -4, dy: -4).contains(mouse)
+        let overGrip = !dragging && view.hover && resizeFrame.insetBy(dx: -4, dy: -4).contains(mouse)
+        let wantsClicks = dragging || overHandle || overMic || overGrip || view.hover
+        if panel.ignoresMouseEvents == wantsClicks {
+            panel.ignoresMouseEvents = !wantsClicks
+        }
+        guard !dragging else { return }
 
         if !expanded {
             if pillFrame.contains(mouse) {
@@ -380,21 +393,21 @@ final class OverlayController {
 
         let overBar = barFrame.insetBy(dx: -4, dy: -4).contains(mouse)
         if visibility == .open(.editing) {
-            if !overBar { setHover(false); stillFor = 0 }
-        } else if overBar && !peeking {
+            if !overBar && !overHandle { setHover(false); stillFor = 0 }
+        } else if overBar && !peeking && !overHandle {
             setDimmed(true)
             stillFor = moved ? 0 : stillFor + dt
             if stillFor >= 0.6 {
                 setDimmed(false)
                 setHover(true)
             }
-        } else {
+        } else if !overHandle {
             stillFor = 0
             setDimmed(false)
         }
 
         if peeking {
-            if !overBar && !pillFrame.contains(mouse) {
+            if !overBar && !pillFrame.contains(mouse) && !overHandle {
                 if mode().auto { setExpanded(false, animated: true) } else { visibility = .open(.away) }
             }
             return
@@ -410,8 +423,28 @@ final class OverlayController {
     private func setHover(_ on: Bool) {
         if case .open = visibility { visibility = .open(on ? .editing : .away) }
         view.hover = on
-        panel.ignoresMouseEvents = !on
         view.needsDisplay = true
+    }
+
+    private var handleFrame: NSRect {
+        let local = view.dragHandleRect
+        return NSRect(x: origin.x - Self.margin + local.minX,
+                      y: origin.y - Self.margin + local.minY,
+                      width: local.width, height: local.height)
+    }
+
+    private var micFrame: NSRect {
+        let local = view.micRect
+        return NSRect(x: origin.x - Self.margin + local.minX,
+                      y: origin.y - Self.margin + local.minY,
+                      width: local.width, height: local.height)
+    }
+
+    private var resizeFrame: NSRect {
+        let local = view.gripRect
+        return NSRect(x: origin.x - Self.margin + local.minX,
+                      y: origin.y - Self.margin + local.minY,
+                      width: local.width, height: local.height)
     }
 
     // MARK: Dragging (called by the view)
@@ -437,9 +470,9 @@ final class OverlayController {
         let screen = currentScreen()
         let sf = screen.frame
         if scale {
-            let maxW = min(1800, sf.width - 16)
-            width = max(420, min(maxW, dragStartWidth + dx))
-            fontSize = max(18, min(48, (dragStartFont * width / dragStartWidth).rounded()))
+            let maxW = min(1400, sf.width - 16)
+            width = max(Self.minWidth, min(maxW, dragStartWidth + dx))
+            fontSize = max(14, min(Self.maxFont, (dragStartFont * width / dragStartWidth).rounded()))
             let top = dragStartOrigin.y + view.barHeight(fontSize: dragStartFont, barWidth: dragStartWidth)
             origin = NSPoint(x: dragStartOrigin.x, y: top - view.barHeight(fontSize: fontSize, barWidth: width))
         } else {
@@ -504,29 +537,30 @@ final class OverlayView: NSView {
 
     // MARK: Metrics
 
-    private func k(_ fs: CGFloat) -> CGFloat { fs / 28 }
-    private func srcFont(_ fs: CGFloat) -> NSFont { .systemFont(ofSize: max(12, fs * 0.58), weight: .medium) }
+    private func k(_ fs: CGFloat) -> CGFloat { fs / 18 }
+    private func srcFont(_ fs: CGFloat) -> NSFont { .systemFont(ofSize: max(11, fs * 0.55), weight: .medium) }
     private func transFont(_ fs: CGFloat) -> NSFont { .systemFont(ofSize: fs, weight: .semibold) }
-    private func speakFont(_ fs: CGFloat) -> NSFont { .systemFont(ofSize: max(14, fs * 0.78), weight: .semibold) }
-    private func alertFont(_ fs: CGFloat) -> NSFont { .systemFont(ofSize: max(11, fs * 0.46), weight: .semibold) }
-    private func bubbleFont(_ fs: CGFloat) -> NSFont { .systemFont(ofSize: max(12, fs * 0.46), weight: .medium) }
-    private func bubbleLabelFont(_ fs: CGFloat) -> NSFont { .systemFont(ofSize: max(9, fs * 0.32), weight: .semibold) }
-    private func alertHeight(_ fs: CGFloat) -> CGFloat { ceil(line(alertFont(fs)) + 6 * k(fs)) }
-    private func line(_ f: NSFont) -> CGFloat { ceil(f.ascender - f.descender + f.leading) * 1.18 }
+    private func speakFont(_ fs: CGFloat) -> NSFont { .systemFont(ofSize: max(12, fs * 0.78), weight: .semibold) }
+    private func alertFont(_ fs: CGFloat) -> NSFont { .systemFont(ofSize: max(10, fs * 0.5), weight: .semibold) }
+    private func bubbleFont(_ fs: CGFloat) -> NSFont { .systemFont(ofSize: max(11, fs * 0.72), weight: .medium) }
+    private func bubbleLabelFont(_ fs: CGFloat) -> NSFont { .systemFont(ofSize: max(8, fs * 0.42), weight: .semibold) }
+    private func alertHeight(_ fs: CGFloat) -> CGFloat { ceil(line(alertFont(fs)) + 5 * k(fs)) }
+    private func line(_ f: NSFont) -> CGFloat { ceil(f.ascender - f.descender + f.leading) * 1.14 }
+    private var handleHeight: CGFloat { 18 }
 
     func barHeight(fontSize fs: CGFloat, barWidth: CGFloat? = nil) -> CGFloat {
-        let pad = 14 * k(fs)
-        var h: CGFloat
+        let pad = 8 * k(fs)
+        var h: CGFloat = handleHeight
         if chat {
-            let contentW = max(120, (barWidth ?? max(bounds.width - 2 * OverlayController.margin, 0)) - 2 * 22 * k(fs))
-            h = pad * 2 + chatStackHeight(fontSize: fs, width: contentW)
-            if bubbles.isEmpty { h = pad * 2 + line(bubbleFont(fs)) }
+            let contentW = max(100, (barWidth ?? max(bounds.width - 2 * OverlayController.margin, 0)) - 2 * 14 * k(fs))
+            h += pad * 2 + chatStackHeight(fontSize: fs, width: contentW)
+            if bubbles.isEmpty { h = handleHeight + pad * 2 + line(bubbleFont(fs)) }
         } else {
-            h = pad * 2 + line(srcFont(fs)) + 6 * k(fs) + line(transFont(fs)) * CGFloat(transLines)
+            h += pad * 2 + line(srcFont(fs)) + 4 * k(fs) + line(transFont(fs)) * CGFloat(transLines)
         }
-        if alert != nil { h += alertHeight(fs) + 8 * k(fs) }
+        if alert != nil { h += alertHeight(fs) + 6 * k(fs) }
         if speaking != nil {
-            h += 12 * k(fs) + line(srcFont(fs)) + line(speakFont(fs)) * 2
+            h += 8 * k(fs) + line(srcFont(fs)) + line(speakFont(fs)) * 2
         }
         return ceil(h)
     }
@@ -536,29 +570,37 @@ final class OverlayView: NSView {
         var total: CGFloat = 0
         for (i, b) in bubbles.enumerated() {
             total += bubbleHeight(b, fontSize: fs, width: width)
-            if i + 1 < bubbles.count { total += 8 * k(fs) }
+            if i + 1 < bubbles.count { total += 5 * k(fs) }
         }
         return total
     }
 
     private func bubbleHeight(_ b: OverlayController.Bubble, fontSize fs: CGFloat, width: CGFloat) -> CGFloat {
         let labelH = line(bubbleLabelFont(fs))
-        let padY = 8 * k(fs)
-        let textW = max(40, width * 0.72 - 2 * 10 * k(fs))
+        let padY = 5 * k(fs)
+        let textW = max(36, width * 0.78 - 2 * 8 * k(fs))
         let attrs: [NSAttributedString.Key: Any] = [.font: bubbleFont(fs)]
-        let textH = min(line(bubbleFont(fs)) * 3, height(of: b.text, attrs: attrs, width: textW))
-        return labelH + 3 * k(fs) + textH + padY * 2
+        let textH = min(line(bubbleFont(fs)) * 2.5, height(of: b.text, attrs: attrs, width: textW))
+        return labelH + 2 * k(fs) + textH + padY * 2
     }
 
     private var barRect: NSRect { bounds.insetBy(dx: OverlayController.margin, dy: OverlayController.margin) }
-    private var gripRect: NSRect {
-        let s: CGFloat = 26
-        return NSRect(x: barRect.maxX - s + 6, y: barRect.minY - 6, width: s, height: s)
+
+    var dragHandleRect: NSRect {
+        let w: CGFloat = 44
+        let h: CGFloat = 12
+        return NSRect(x: barRect.midX - w / 2, y: barRect.maxY - handleHeight + (handleHeight - h) / 2,
+                      width: w, height: h)
     }
 
-    private var micRect: NSRect {
-        let s: CGFloat = 26
-        return NSRect(x: barRect.minX - 6, y: barRect.minY - 6, width: s + 8, height: s)
+    var gripRect: NSRect {
+        let s: CGFloat = 22
+        return NSRect(x: barRect.maxX - s + 4, y: barRect.minY - 4, width: s, height: s)
+    }
+
+    var micRect: NSRect {
+        let s: CGFloat = 22
+        return NSRect(x: barRect.minX - 4, y: barRect.minY - 4, width: s + 6, height: s)
     }
 
     // MARK: Drawing
@@ -588,7 +630,7 @@ final class OverlayView: NSView {
             return
         }
         let bar = barRect
-        let radius = 16 * k(fontSize)
+        let radius = 12 * k(fontSize)
         NSColor(calibratedWhite: 0.05, alpha: 0.92).setFill()
         NSBezierPath(roundedRect: bar, xRadius: radius, yRadius: radius).fill()
 
@@ -600,9 +642,11 @@ final class OverlayView: NSView {
         }
 
         let fs = fontSize
-        let pad = 14 * k(fs)
-        let inner = bar.insetBy(dx: 26 * k(fs), dy: pad)
+        let pad = 8 * k(fs)
+        let inner = NSRect(x: bar.minX + 14 * k(fs), y: bar.minY + pad,
+                           width: bar.width - 28 * k(fs), height: bar.height - pad - handleHeight)
         var y = inner.maxY
+        drawDragHandle()
 
         let center = NSMutableParagraphStyle()
         center.alignment = .center
@@ -623,12 +667,12 @@ final class OverlayView: NSView {
             let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.white]
             let size = (alert as NSString).size(withAttributes: attrs)
             let h = alertHeight(fs)
-            let w = min(inner.width, ceil(size.width) + 2 * 12 * k(fs))
+            let w = min(inner.width, ceil(size.width) + 2 * 10 * k(fs))
             let pill = NSRect(x: inner.midX - w / 2, y: y - h, width: w, height: h)
             accent.setFill()
             NSBezierPath(roundedRect: pill, xRadius: h / 2, yRadius: h / 2).fill()
             (alert as NSString).draw(at: NSPoint(x: pill.midX - size.width / 2, y: pill.midY - size.height / 2), withAttributes: attrs)
-            y -= h + 8 * k(fs)
+            y -= h + 6 * k(fs)
         }
 
         if chat, !isStatus {
@@ -636,13 +680,13 @@ final class OverlayView: NSView {
         } else {
             let srcText = isStatus ? "" : source
             draw(srcText, font: srcFont(fs), color: NSColor.white.withAlphaComponent(0.62), maxLines: 1)
-            y -= 6 * k(fs)
+            y -= 4 * k(fs)
             draw(translation, font: transFont(fs),
                  color: isStatus ? NSColor.white.withAlphaComponent(0.7) : .white, maxLines: transLines)
         }
 
         if let s = speaking {
-            y -= 12 * k(fs)
+            y -= 8 * k(fs)
             let label: String
             switch s.phase {
             case .listening: label = L("同传 · 你在说…  ") + s.source
@@ -656,19 +700,19 @@ final class OverlayView: NSView {
         if hover {
             let g = gripRect
             NSColor(calibratedWhite: 0.94, alpha: 1).setFill()
-            NSBezierPath(roundedRect: g, xRadius: 8, yRadius: 8).fill()
+            NSBezierPath(roundedRect: g, xRadius: 7, yRadius: 7).fill()
             let p = NSBezierPath()
             p.lineWidth = 2
             p.lineCapStyle = .round
-            p.move(to: NSPoint(x: g.minX + 8, y: g.minY + 7)); p.line(to: NSPoint(x: g.maxX - 7, y: g.maxY - 8))
-            p.move(to: NSPoint(x: g.midX + 1, y: g.minY + 7)); p.line(to: NSPoint(x: g.maxX - 7, y: g.midY - 1))
+            p.move(to: NSPoint(x: g.minX + 7, y: g.minY + 6)); p.line(to: NSPoint(x: g.maxX - 6, y: g.maxY - 7))
+            p.move(to: NSPoint(x: g.midX + 1, y: g.minY + 6)); p.line(to: NSPoint(x: g.maxX - 6, y: g.midY - 1))
             NSColor(calibratedWhite: 0.08, alpha: 1).setStroke()
             p.stroke()
 
             let m = micRect
             (micOn ? NSColor(srgbRed: 0.99, green: 0.93, blue: 0.906, alpha: 1) : NSColor(calibratedWhite: 0.94, alpha: 1)).setFill()
-            NSBezierPath(roundedRect: m, xRadius: 8, yRadius: 8).fill()
-            let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
+            NSBezierPath(roundedRect: m, xRadius: 7, yRadius: 7).fill()
+            let config = NSImage.SymbolConfiguration(pointSize: 11, weight: .semibold)
                 .applying(.init(paletteColors: [micOn ? accent : NSColor(calibratedWhite: 0.08, alpha: 1)]))
             if let icon = NSImage(systemSymbolName: micOn ? "mic.fill" : "mic", accessibilityDescription: micOn ? L("关闭麦克风") : L("打开麦克风"))?
                 .withSymbolConfiguration(config) {
@@ -678,21 +722,35 @@ final class OverlayView: NSView {
         }
     }
 
+    private func drawDragHandle() {
+        let h = dragHandleRect
+        let fill = snapped ? accent.withAlphaComponent(0.95) : NSColor(calibratedWhite: 0.92, alpha: hover || dragMode == false ? 1 : 0.88)
+        fill.setFill()
+        NSBezierPath(roundedRect: h, xRadius: h.height / 2, yRadius: h.height / 2).fill()
+        let ink = NSColor(calibratedWhite: 0.12, alpha: 0.7)
+        ink.setFill()
+        let dot: CGFloat = 2.2
+        let cy = h.midY - dot / 2
+        for i in -1...1 {
+            NSBezierPath(ovalIn: NSRect(x: h.midX + CGFloat(i) * 6 - dot / 2, y: cy, width: dot, height: dot)).fill()
+        }
+    }
+
     func neededLines(barWidth: CGFloat) -> Int {
         let fs = fontSize
         let attrs: [NSAttributedString.Key: Any] = [.font: transFont(fs)]
-        let w = barWidth - 2 * 26 * k(fs)
+        let w = barWidth - 2 * 14 * k(fs)
         return height(of: translation, attrs: attrs, width: w) > line(transFont(fs)) * 1.3 ? 2 : 1
     }
 
     private func drawChat(in inner: NSRect, y: inout CGFloat, fontSize fs: CGFloat) {
-        let gap = 8 * k(fs)
-        let maxBubbleW = inner.width * 0.72
+        let gap = 5 * k(fs)
+        let maxBubbleW = inner.width * 0.78
         let labelFont = bubbleLabelFont(fs)
         let textFont = bubbleFont(fs)
-        let padX = 10 * k(fs)
-        let padY = 8 * k(fs)
-        let radius = 12 * k(fs)
+        let padX = 8 * k(fs)
+        let padY = 5 * k(fs)
+        let radius = 10 * k(fs)
 
         for b in bubbles {
             let label = "\(languageFlag(b.lang))  \(languageBadgeName(b.lang))"
@@ -705,9 +763,9 @@ final class OverlayView: NSView {
                 .font: textFont,
                 .foregroundColor: b.side == .source ? chatSrcInk : chatDstInk,
             ]
-            let textW = max(40, maxBubbleW - 2 * padX)
+            let textW = max(36, maxBubbleW - 2 * padX)
             let rawH = height(of: b.text, attrs: textAttrs, width: textW)
-            let maxTextH = line(textFont) * 3
+            let maxTextH = line(textFont) * 2.5
             let textH = min(maxTextH, rawH)
             let fitted = fitTail(b.text, attrs: textAttrs, width: textW, maxHeight: textH + 1)
             let fittedSize = (fitted as NSString).boundingRect(
@@ -715,9 +773,9 @@ final class OverlayView: NSView {
                 options: [.usesLineFragmentOrigin, .usesFontLeading],
                 attributes: textAttrs
             ).size
-            let bubbleW = min(maxBubbleW, max(ceil(fittedSize.width) + 2 * padX, 48))
+            let bubbleW = min(maxBubbleW, max(ceil(fittedSize.width) + 2 * padX, 40))
             let bubbleH = ceil(fittedSize.height) + 2 * padY
-            let blockH = labelSize.height + 3 * k(fs) + bubbleH
+            let blockH = labelSize.height + 2 * k(fs) + bubbleH
             let left = b.side == .source
             let bubbleX = left ? inner.minX : inner.maxX - bubbleW
             let labelX = left ? bubbleX : bubbleX + bubbleW - labelSize.width
@@ -760,9 +818,18 @@ final class OverlayView: NSView {
             controller?.onMic?()
             return
         }
-        dragMode = gripRect.insetBy(dx: -6, dy: -6).contains(p)
-        controller?.beginDrag()
-        (dragMode == true ? NSCursor.crosshair : NSCursor.closedHand).push()
+        if hover, gripRect.insetBy(dx: -6, dy: -6).contains(p) {
+            dragMode = true
+            controller?.beginDrag()
+            NSCursor.crosshair.push()
+            return
+        }
+        if dragHandleRect.insetBy(dx: -6, dy: -4).contains(p) || hover {
+            dragMode = false
+            controller?.beginDrag()
+            NSCursor.closedHand.push()
+            needsDisplay = true
+        }
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -775,9 +842,11 @@ final class OverlayView: NSView {
         dragMode = nil
         NSCursor.pop()
         controller?.endDrag()
+        needsDisplay = true
     }
 
     override func resetCursorRects() {
+        addCursorRect(dragHandleRect.insetBy(dx: -4, dy: -2), cursor: .openHand)
         if hover {
             addCursorRect(barRect, cursor: .openHand)
             addCursorRect(gripRect, cursor: .crosshair)

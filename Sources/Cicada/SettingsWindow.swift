@@ -689,7 +689,7 @@ struct SettingsView: View {
                         hideAfterSegments(settings: settings)
                     }
                 }
-                SettingsRow(title: L("位置和大小"), detail: L("鼠标悬停可拖动位置，拖拽右下角可缩放大小"), divider: false) {
+                SettingsRow(title: L("位置和大小"), detail: L("用拖动手柄挪位置，拖拽右下角可缩放大小"), divider: false) {
                     SoftButton(L("恢复默认")) { model.overlay.resetPosition() }
                 }
             }

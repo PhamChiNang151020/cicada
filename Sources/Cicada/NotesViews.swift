@@ -1035,8 +1035,8 @@ struct LivePartialRow: View {
                 ?? model.meetingLanguage(model.store.liveID)
                 ?? "en"
             let dstLang = model.listen.resolvedTarget
-            let src = model.liveSource
-            let dst = model.liveTranslation
+            let src = model.liveDraft
+            let dst = model.liveDraftTranslation
             let showDst = showTranslation && !dst.isEmpty && dst != src
             HStack(alignment: .top, spacing: chatLayout ? 10 : 12) {
                 Text(time.map(NotesEngine.clock) ?? "").font(.system(size: 12).monospacedDigit())

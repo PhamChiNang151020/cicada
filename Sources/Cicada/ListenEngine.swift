@@ -22,6 +22,7 @@ final class ListenEngine {
     let role: Role
     private var sourceMode: SourceMode { role == .room ? .auto : settings.sourceMode }
     var onSubtitle: ((_ source: String, _ translation: String) -> Void)?
+    var onDraft: ((_ draft: String, _ translation: String) -> Void)?
     var onStatus: ((String) -> Void)?
     var onStateChange: (() -> Void)?
     var onFinal: ((Segment, _ secondsAgo: Double) -> Void)?
@@ -801,6 +802,8 @@ final class ListenEngine {
     private func renderSubtitles() {
         let draft = shownDraft
         guard !(segments.isEmpty && draft.isEmpty) else { return }
+        let draftSrc = hidesSource ? "" : draft
+        onDraft?(draftSrc, volatileTranslation)
         let srcJoin = joiner(for: activeLang?.code ?? "en")
         let last = segments.last.map { fixedText[$0.id] ?? $0.text } ?? ""
         let source = [last, draft].filter { !$0.isEmpty }
@@ -1258,7 +1261,9 @@ final class ListenEngine {
         let out = await translator?.translate(text, source: source, target: target, kind: kind, trace: trace)
         let coming = kind == .draft && translator?.ling.usable == true
         if out == nil, !coming, segments.allSatisfy({ $0.translation == nil }) && volatileTranslation.isEmpty {
-            onSubtitle?(shownDraft.isEmpty ? (segments.last?.text ?? "") : shownDraft, L("翻译暂不可用"))
+            let draft = shownDraft
+            onDraft?(hidesSource ? "" : draft, "")
+            onSubtitle?(draft.isEmpty ? (segments.last?.text ?? "") : draft, L("翻译暂不可用"))
         }
         return out
     }

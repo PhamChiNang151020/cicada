@@ -75,7 +75,10 @@ extension AppModel {
                 "googleDown": self.translationHealth.googleDown, "googleOff": self.translationHealth.googleOff,
                 "sentencesUntranslated": self.translationHealth.sentencesUntranslated,
             ],
-        ].merging(content ? ["liveSource": self.liveSource, "liveTranslation": self.liveTranslation] : [:]) { a, _ in a } }
+        ].merging(content ? [
+            "liveSource": self.liveSource, "liveTranslation": self.liveTranslation,
+            "liveDraft": self.liveDraft, "liveDraftTranslation": self.liveDraftTranslation,
+        ] : [:]) { a, _ in a } }
         all["room"] = { [
             "running": self.roomListen.isRunning, "lang": self.roomListen.activeLang?.locale ?? "",
             "echo": String(describing: self.roomListen.echoGate.echo), "echoCancelled": self.roomListen.hearsEchoCancelled,

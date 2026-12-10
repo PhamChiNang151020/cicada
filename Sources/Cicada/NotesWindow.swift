@@ -808,7 +808,7 @@ struct NotesWindowView: View {
                                showTranslation: model.subtitles != "original",
                                chatLayout: model.settings.transcriptLayout != "stack",
                                live: live,
-                               partialShown: TranscriptPartial.shows(model.liveSource, live: live, after: lines.last?.src),
+                               partialShown: TranscriptPartial.shows(model.liveDraft, live: live, after: lines.last?.src),
                                jumpTo: jumpTo, speakers: speakers, startedAt: store.liveStart,
                                identifying: model.identifyingLanguage,
                                voices: speakers.isEmpty ? [:] : session.map(SpeakerLabels.voiceNumbers) ?? [:], marked: editingVoice,

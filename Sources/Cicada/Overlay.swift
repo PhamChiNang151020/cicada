@@ -631,15 +631,15 @@ final class OverlayView: NSView {
     private struct HeightKey: Hashable {
         var id: String
         var text: String
-        var width: UInt64
-        var fontSize: UInt64
+        var width: UInt
+        var fontSize: UInt
     }
 
     private struct FitKey: Hashable {
         var text: String
-        var width: UInt64
-        var maxHeight: UInt64
-        var fontSize: UInt64
+        var width: UInt
+        var maxHeight: UInt
+        var fontSize: UInt
     }
 
     private var pairsCache: (revision: UInt64, pairs: [ChatPair])?

@@ -54,6 +54,9 @@ final class OverlayController {
     private var fontSize: CGFloat = 18
     private var origin = NSPoint.zero
     private var screenKey = ""
+    private var chatRedrawWork: DispatchWorkItem?
+    private var lastChatRedrawAt: CFTimeInterval = 0
+    private static let chatDraftRedrawInterval: CFTimeInterval = 1.0 / 12.0
 
     static let margin: CGFloat = 14
     static let defaultWidth: CGFloat = 520
@@ -113,19 +116,69 @@ final class OverlayController {
     }
 
     func setChat(_ bubbles: [Bubble]) {
-        let changed = bubbles != view.bubbles || !view.chat
+        let wasChat = view.chat
+        let previous = view.bubbles
+        let changed = bubbles != previous || !wasChat
+        guard changed else { return }
+        let draftOnly = wasChat && Self.chatDraftOnlyChange(from: previous, to: bubbles)
         view.chat = true
         view.bubbles = bubbles
+        view.chatContentRevision &+= 1
         view.source = ""
         view.translation = ""
         view.isStatus = false
         if view.stickToBottom { view.scrollOffset = 0 }
-        if view.dragMode == nil { layout() }
-        view.needsDisplay = true
-        if changed && !bubbles.isEmpty {
+        if draftOnly {
+            scheduleChatRedraw()
+        } else {
+            chatRedrawWork?.cancel()
+            chatRedrawWork = nil
+            lastChatRedrawAt = CFAbsoluteTimeGetCurrent()
+            view.needsDisplay = true
+        }
+        if !bubbles.isEmpty {
             lastContentAt = Date()
             expand()
         }
+    }
+
+    fileprivate static func chatDraftOnlyChange(from old: [Bubble], to new: [Bubble]) -> Bool {
+        guard old.count == new.count else { return false }
+        var sawLive = false
+        for (a, b) in zip(old, new) {
+            if a.id != b.id || a.side != b.side || a.pairID != b.pairID || a.live != b.live || a.lang != b.lang {
+                return false
+            }
+            if a.live {
+                sawLive = true
+                continue
+            }
+            if a.text != b.text { return false }
+        }
+        return sawLive
+    }
+
+    private func scheduleChatRedraw() {
+        let now = CFAbsoluteTimeGetCurrent()
+        let wait = Self.chatDraftRedrawInterval - (now - lastChatRedrawAt)
+        if wait <= 0 {
+            chatRedrawWork?.cancel()
+            chatRedrawWork = nil
+            lastChatRedrawAt = now
+            view.needsDisplay = true
+            return
+        }
+        guard chatRedrawWork == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.chatRedrawWork = nil
+                self.lastChatRedrawAt = CFAbsoluteTimeGetCurrent()
+                self.view.needsDisplay = true
+            }
+        }
+        chatRedrawWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work)
     }
 
     func setStatus(_ text: String) {
@@ -293,7 +346,9 @@ final class OverlayController {
         view.fixedHeight = height
         let m = Self.margin
         let frame = NSRect(x: origin.x - m, y: origin.y - m, width: width + 2 * m, height: height + 2 * m)
-        panel.setFrame(frame, display: true)
+        if panel.frame != frame {
+            panel.setFrame(frame, display: true)
+        }
         view.needsDisplay = true
     }
 
@@ -520,6 +575,7 @@ final class OverlayView: NSView {
     var isStatus = false
     var chat = false
     var bubbles: [OverlayController.Bubble] = []
+    var chatContentRevision: UInt64 = 0
     var speaking: OverlayController.Speaking?
     var alert: String?
     var fontSize: CGFloat = 28
@@ -565,8 +621,39 @@ final class OverlayView: NSView {
         var live: Bool { bubbles.contains(where: \.live) }
     }
 
+    private struct ChatLayout {
+        var pairs: [ChatPair]
+        var bubbleHeights: [[CGFloat]]
+        var pairHeights: [CGFloat]
+        var stackHeight: CGFloat
+    }
+
+    private struct HeightKey: Hashable {
+        var id: String
+        var text: String
+        var width: UInt
+        var fontSize: UInt
+    }
+
+    private struct FitKey: Hashable {
+        var text: String
+        var width: UInt
+        var maxHeight: UInt
+        var fontSize: UInt
+    }
+
+    private var pairsCache: (revision: UInt64, pairs: [ChatPair])?
+    private var layoutCache: (revision: UInt64, bubbles: [OverlayController.Bubble],
+                              width: CGFloat, fontSize: CGFloat, layout: ChatLayout)?
+    private var heightCache: [HeightKey: CGFloat] = [:]
+    private var liveHeightKeys: [String: HeightKey] = [:]
+    private var fitCache: [FitKey: (text: String, size: CGSize)] = [:]
+    private var liveFitKeys: [FitKey] = []
+
     private func chatPairs() -> [ChatPair] {
+        if let cached = pairsCache, cached.revision == chatContentRevision { return cached.pairs }
         var pairs: [ChatPair] = []
+        pairs.reserveCapacity((bubbles.count + 1) / 2)
         for b in bubbles {
             if var last = pairs.last, last.id == b.pairID {
                 last.bubbles.append(b)
@@ -575,29 +662,99 @@ final class OverlayView: NSView {
                 pairs.append(ChatPair(id: b.pairID, bubbles: [b]))
             }
         }
+        pairsCache = (chatContentRevision, pairs)
         return pairs
     }
 
-    private func chatStackHeight(fontSize fs: CGFloat, width: CGFloat) -> CGFloat {
+    private func chatLayout(fontSize fs: CGFloat, width: CGFloat) -> ChatLayout {
+        if let cached = layoutCache, cached.width == width, cached.fontSize == fs {
+            if cached.revision == chatContentRevision { return cached.layout }
+            if let updated = liveUpdatedLayout(cached.layout, from: cached.bubbles, to: bubbles,
+                                               fontSize: fs, width: width) {
+                pairsCache = (chatContentRevision, updated.pairs)
+                layoutCache = (chatContentRevision, bubbles, width, fs, updated)
+                return updated
+            }
+        }
         let pairs = chatPairs()
-        guard !pairs.isEmpty else { return line(bubbleFont(fs)) }
         let pairGap = 8 * k(fs)
         let innerGap = 5 * k(fs)
         let pad = 6 * k(fs)
+        var bubbleHeights: [[CGFloat]] = []
+        bubbleHeights.reserveCapacity(pairs.count)
+        var pairHeights: [CGFloat] = []
+        pairHeights.reserveCapacity(pairs.count)
         var total: CGFloat = 0
+        if pairs.isEmpty {
+            let layout = ChatLayout(pairs: pairs, bubbleHeights: [], pairHeights: [],
+                                    stackHeight: line(bubbleFont(fs)))
+            layoutCache = (chatContentRevision, bubbles, width, fs, layout)
+            return layout
+        }
         for (i, pair) in pairs.enumerated() {
-            var h = pad * 2
+            var heights: [CGFloat] = []
+            heights.reserveCapacity(pair.bubbles.count)
+            var contentH: CGFloat = 0
             for (j, b) in pair.bubbles.enumerated() {
-                h += bubbleHeight(b, fontSize: fs, width: width)
-                if j + 1 < pair.bubbles.count { h += innerGap }
+                let h = bubbleHeight(b, fontSize: fs, width: width)
+                heights.append(h)
+                contentH += h
+                if j + 1 < pair.bubbles.count { contentH += innerGap }
             }
-            total += h
+            let containerH = contentH + 2 * pad
+            bubbleHeights.append(heights)
+            pairHeights.append(containerH)
+            total += containerH
             if i + 1 < pairs.count { total += pairGap }
         }
-        return total
+        pruneMeasureCaches(keeping: bubbles)
+        let layout = ChatLayout(pairs: pairs, bubbleHeights: bubbleHeights,
+                                pairHeights: pairHeights, stackHeight: total)
+        layoutCache = (chatContentRevision, bubbles, width, fs, layout)
+        return layout
+    }
+
+    private func liveUpdatedLayout(_ layout: ChatLayout, from old: [OverlayController.Bubble],
+                                   to new: [OverlayController.Bubble], fontSize fs: CGFloat,
+                                   width: CGFloat) -> ChatLayout? {
+        guard OverlayController.chatDraftOnlyChange(from: old, to: new),
+              let pairIndex = layout.pairs.lastIndex(where: \.live) else { return nil }
+        let innerGap = 5 * k(fs)
+        let pad = 6 * k(fs)
+        var pairs = layout.pairs
+        var liveBubbles: [OverlayController.Bubble] = []
+        liveBubbles.reserveCapacity(pairs[pairIndex].bubbles.count)
+        for b in new where b.pairID == pairs[pairIndex].id {
+            liveBubbles.append(b)
+        }
+        guard liveBubbles.count == pairs[pairIndex].bubbles.count else { return nil }
+        pairs[pairIndex] = ChatPair(id: pairs[pairIndex].id, bubbles: liveBubbles)
+        var heights: [CGFloat] = []
+        heights.reserveCapacity(liveBubbles.count)
+        var contentH: CGFloat = 0
+        for (j, b) in liveBubbles.enumerated() {
+            let h = bubbleHeight(b, fontSize: fs, width: width)
+            heights.append(h)
+            contentH += h
+            if j + 1 < liveBubbles.count { contentH += innerGap }
+        }
+        var bubbleHeights = layout.bubbleHeights
+        var pairHeights = layout.pairHeights
+        let oldPairH = pairHeights[pairIndex]
+        let newPairH = contentH + 2 * pad
+        bubbleHeights[pairIndex] = heights
+        pairHeights[pairIndex] = newPairH
+        return ChatLayout(pairs: pairs, bubbleHeights: bubbleHeights, pairHeights: pairHeights,
+                          stackHeight: layout.stackHeight - oldPairH + newPairH)
+    }
+
+    private func chatStackHeight(fontSize fs: CGFloat, width: CGFloat) -> CGFloat {
+        chatLayout(fontSize: fs, width: width).stackHeight
     }
 
     private func bubbleHeight(_ b: OverlayController.Bubble, fontSize fs: CGFloat, width: CGFloat) -> CGFloat {
+        let key = HeightKey(id: b.id, text: b.text, width: width.bitPattern, fontSize: fs.bitPattern)
+        if let cached = heightCache[key] { return cached }
         let labelH = line(bubbleLabelFont(fs))
         let padY = 5 * k(fs)
         let pairPad = 6 * k(fs)
@@ -605,7 +762,26 @@ final class OverlayView: NSView {
         let textW = max(36, contentW * 0.78 - 2 * 8 * k(fs))
         let attrs: [NSAttributedString.Key: Any] = [.font: bubbleFont(fs)]
         let textH = min(line(bubbleFont(fs)) * 2.5, height(of: b.text, attrs: attrs, width: textW))
-        return labelH + 2 * k(fs) + textH + padY * 2
+        let h = labelH + 2 * k(fs) + textH + padY * 2
+        if b.live, let prev = liveHeightKeys[b.id] { heightCache[prev] = nil }
+        heightCache[key] = h
+        if b.live { liveHeightKeys[b.id] = key }
+        return h
+    }
+
+    private func pruneMeasureCaches(keeping bubbles: [OverlayController.Bubble]) {
+        let ids = Set(bubbles.map(\.id))
+        if heightCache.count > ids.count * 3 {
+            heightCache = heightCache.filter { ids.contains($0.key.id) }
+            liveHeightKeys = liveHeightKeys.filter { ids.contains($0.key) }
+        }
+        if fitCache.count > 240 {
+            for key in liveFitKeys { fitCache[key] = nil }
+            liveFitKeys.removeAll(keepingCapacity: true)
+            if fitCache.count > 240 {
+                fitCache.removeAll(keepingCapacity: true)
+            }
+        }
     }
 
     private var barRect: NSRect { bounds.insetBy(dx: OverlayController.margin, dy: OverlayController.margin) }
@@ -810,8 +986,9 @@ final class OverlayView: NSView {
         let padY = 5 * k(fs)
         let radius = 10 * k(fs)
         let pairRadius = 12 * k(fs)
-        let pairs = chatPairs()
-        let stackH = chatStackHeight(fontSize: fs, width: inner.width)
+        let layout = chatLayout(fontSize: fs, width: inner.width)
+        let pairs = layout.pairs
+        let stackH = layout.stackHeight
         let maxScroll = max(0, stackH - inner.height)
         if stickToBottom { scrollOffset = 0 }
         else { scrollOffset = min(maxScroll, max(0, scrollOffset)) }
@@ -821,15 +998,11 @@ final class OverlayView: NSView {
         NSBezierPath(rect: inner).addClip()
 
         for (pairIndex, pair) in pairs.enumerated().reversed() {
-            var blockHeights: [CGFloat] = []
-            blockHeights.reserveCapacity(pair.bubbles.count)
-            for b in pair.bubbles {
-                blockHeights.append(bubbleHeight(b, fontSize: fs, width: inner.width))
-            }
-            let contentH = blockHeights.reduce(0, +) + CGFloat(max(0, pair.bubbles.count - 1)) * innerGap
-            let containerH = contentH + 2 * pairPad
+            let blockHeights = layout.bubbleHeights[pairIndex]
+            let containerH = layout.pairHeights[pairIndex]
             let containerRect = NSRect(x: inner.minX, y: yBottom, width: inner.width, height: containerH)
-            let visible = containerRect.maxY >= inner.minY - 2 && containerRect.minY <= inner.maxY + 2
+            if containerRect.minY > inner.maxY + 2 { break }
+            let visible = containerRect.maxY >= inner.minY - 2
             if visible {
                 let odd = pairIndex % 2 == 1
                 NSColor.white.withAlphaComponent(odd ? 0.10 : 0.055).setFill()
@@ -839,48 +1012,40 @@ final class OverlayView: NSView {
                 border.lineWidth = pair.live ? 1.5 : 1
                 NSColor.white.withAlphaComponent(pair.live ? 0.38 : 0.14).setStroke()
                 border.stroke()
-            }
 
-            var bubbleBottom = yBottom + pairPad
-            for (bi, b) in pair.bubbles.enumerated().reversed() {
-                let blockH = blockHeights[bi]
-                let label = "\(languageFlag(b.lang))  \(languageBadgeName(b.lang))"
-                let labelAttrs: [NSAttributedString.Key: Any] = [
-                    .font: labelFont,
-                    .foregroundColor: chatLabel,
-                ]
-                let labelSize = (label as NSString).size(withAttributes: labelAttrs)
-                let textAttrs: [NSAttributedString.Key: Any] = [
-                    .font: textFont,
-                    .foregroundColor: b.side == .source ? chatSrcInk : chatDstInk,
-                ]
-                let textW = max(36, maxBubbleW - 2 * padX)
-                let rawH = height(of: b.text, attrs: textAttrs, width: textW)
-                let maxTextH = line(textFont) * 2.5
-                let textH = min(maxTextH, rawH)
-                let fitted = fitTail(b.text, attrs: textAttrs, width: textW, maxHeight: textH + 1)
-                let fittedSize = (fitted as NSString).boundingRect(
-                    with: NSSize(width: textW, height: textH + 1),
-                    options: [.usesLineFragmentOrigin, .usesFontLeading],
-                    attributes: textAttrs
-                ).size
-                let bubbleW = min(maxBubbleW, max(ceil(fittedSize.width) + 2 * padX, 40))
-                let bubbleH = ceil(fittedSize.height) + 2 * padY
-                let left = b.side == .source
-                let contentLeft = inner.minX + pairPad
-                let contentRight = inner.maxX - pairPad
-                let bubbleX = left ? contentLeft : contentRight - bubbleW
-                let labelX = left ? bubbleX : bubbleX + bubbleW - labelSize.width
-                let top = bubbleBottom + blockH
-                if visible {
+                var bubbleBottom = yBottom + pairPad
+                for (bi, b) in pair.bubbles.enumerated().reversed() {
+                    let blockH = blockHeights[bi]
+                    let label = "\(languageFlag(b.lang))  \(languageBadgeName(b.lang))"
+                    let labelAttrs: [NSAttributedString.Key: Any] = [
+                        .font: labelFont,
+                        .foregroundColor: chatLabel,
+                    ]
+                    let labelSize = (label as NSString).size(withAttributes: labelAttrs)
+                    let textAttrs: [NSAttributedString.Key: Any] = [
+                        .font: textFont,
+                        .foregroundColor: b.side == .source ? chatSrcInk : chatDstInk,
+                    ]
+                    let textW = max(36, maxBubbleW - 2 * padX)
+                    let maxTextH = line(textFont) * 2.5
+                    let fitted = fittedBubble(b.text, attrs: textAttrs, width: textW, maxHeight: maxTextH + 1,
+                                              fontSize: fs, live: b.live)
+                    let bubbleW = min(maxBubbleW, max(ceil(fitted.size.width) + 2 * padX, 40))
+                    let bubbleH = ceil(fitted.size.height) + 2 * padY
+                    let left = b.side == .source
+                    let contentLeft = inner.minX + pairPad
+                    let contentRight = inner.maxX - pairPad
+                    let bubbleX = left ? contentLeft : contentRight - bubbleW
+                    let labelX = left ? bubbleX : bubbleX + bubbleW - labelSize.width
+                    let top = bubbleBottom + blockH
                     (label as NSString).draw(at: NSPoint(x: labelX, y: top - labelSize.height), withAttributes: labelAttrs)
                     let bubbleRect = NSRect(x: bubbleX, y: bubbleBottom, width: bubbleW, height: bubbleH)
                     (b.side == .source ? chatSrcFill : chatDstFill).withAlphaComponent(b.live ? 0.92 : 1).setFill()
                     NSBezierPath(roundedRect: bubbleRect, xRadius: radius, yRadius: radius).fill()
                     let textRect = bubbleRect.insetBy(dx: padX, dy: padY)
-                    (fitted as NSString).draw(with: textRect, options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: textAttrs)
+                    (fitted.text as NSString).draw(with: textRect, options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: textAttrs)
+                    bubbleBottom = top + innerGap
                 }
-                bubbleBottom = top + innerGap
             }
             yBottom = containerRect.maxY + pairGap
         }
@@ -906,6 +1071,29 @@ final class OverlayView: NSView {
     private func height(of s: String, attrs: [NSAttributedString.Key: Any], width: CGFloat) -> CGFloat {
         ceil((s as NSString).boundingRect(with: NSSize(width: width, height: .greatestFiniteMagnitude),
                                           options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: attrs).height)
+    }
+
+    private func fittedBubble(_ text: String, attrs: [NSAttributedString.Key: Any], width: CGFloat,
+                              maxHeight: CGFloat, fontSize fs: CGFloat,
+                              live: Bool = false) -> (text: String, size: CGSize) {
+        let key = FitKey(text: text, width: width.bitPattern, maxHeight: maxHeight.bitPattern, fontSize: fs.bitPattern)
+        if let cached = fitCache[key] { return cached }
+        let fitted = fitTail(text, attrs: attrs, width: width, maxHeight: maxHeight)
+        let size = (fitted as NSString).boundingRect(
+            with: NSSize(width: width, height: maxHeight),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: attrs
+        ).size
+        let value = (fitted, size)
+        if live {
+            if liveFitKeys.count > 8 {
+                for old in liveFitKeys { fitCache[old] = nil }
+                liveFitKeys.removeAll(keepingCapacity: true)
+            }
+            liveFitKeys.append(key)
+        }
+        fitCache[key] = value
+        return value
     }
 
     private func fitTail(_ text: String, attrs: [NSAttributedString.Key: Any], width: CGFloat, maxHeight: CGFloat) -> String {

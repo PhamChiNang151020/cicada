@@ -10,6 +10,7 @@ struct Lang: Equatable {
 
 let sourceLanguages: [Lang] = [
     .init(name: "English", locale: "en-US", code: "en"),
+    .init(name: "Tiếng Việt", locale: "vi-VN", code: "vi"),
     .init(name: "日本語", locale: "ja-JP", code: "ja"),
     .init(name: "中文", locale: "zh-CN", code: "zh-CN"),
     .init(name: "한국어", locale: "ko-KR", code: "ko"),
@@ -51,7 +52,17 @@ func followSystemTarget(source: String?, systemLanguages prefs: [String]) -> Str
     let mine = myLanguage(systemLanguages: prefs)
     guard let source, source == mine else { return mine }
     return prefs.map(translationCode(forSystemLanguage:)).first { $0 != mine }
-        ?? (mine.hasPrefix("zh") ? "en" : "zh-CN")
+        ?? (mine.hasPrefix("zh") || mine == "vi" ? "en" : "zh-CN")
+}
+
+func nooFollowTarget(source: String?) -> String {
+    let mine = "vi"
+    let other = "en"
+    guard let source else { return mine }
+    let base = languageBase(source)
+    if base == mine { return other }
+    if base == other { return mine }
+    return followSystemTarget(source: source, systemLanguages: Locale.preferredLanguages)
 }
 
 func likelySourceLanguages(last: String?, systemLanguages prefs: [String]) -> [Lang] {

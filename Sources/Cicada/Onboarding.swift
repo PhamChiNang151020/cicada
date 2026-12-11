@@ -98,6 +98,33 @@ enum CicadaLogo {
         for (x, y) in eyes { circle(c, x + 2, y + 2.2, 4.7) }
         c.fillPath()
     }
+
+    static func drawNooTemplate(_ c: CGContext, color: CGColor) {
+        c.setFillColor(color)
+        let bubble = CGPath(roundedRect: CGRect(x: 14, y: 28, width: 72, height: 54),
+                            cornerWidth: 16, cornerHeight: 16, transform: nil)
+        c.addPath(bubble)
+        c.move(to: CGPoint(x: 30, y: 28))
+        c.addLine(to: CGPoint(x: 20, y: 10))
+        c.addLine(to: CGPoint(x: 44, y: 28))
+        c.closePath()
+        c.fillPath()
+
+        c.setBlendMode(.clear)
+        let heights: [CGFloat] = [18, 34, 26, 12, 34, 24, 16, 10]
+        let barW: CGFloat = 4.2
+        let gap: CGFloat = 3.2
+        let total = CGFloat(heights.count) * barW + CGFloat(heights.count - 1) * gap
+        let startX: CGFloat = 50 - total / 2
+        let midY: CGFloat = 56
+        for (i, h) in heights.enumerated() {
+            let x = startX + CGFloat(i) * (barW + gap)
+            let rect = CGRect(x: x, y: midY - h / 2, width: barW, height: h)
+            c.addPath(CGPath(roundedRect: rect, cornerWidth: barW / 2, cornerHeight: barW / 2, transform: nil))
+        }
+        c.fillPath()
+        c.setBlendMode(.normal)
+    }
 }
 
 struct BrandMark: View {
@@ -113,7 +140,14 @@ struct BrandMark: View {
 
 enum BrandImage {
     static let mark: NSImage = {
-        NSImage(size: NSSize(width: 100, height: 100), flipped: true) { rect in
+        if DevBuild.isNoo {
+            if let url = Bundle.main.url(forResource: "noo-icon", withExtension: "png"),
+               let img = NSImage(contentsOf: url) {
+                return img
+            }
+            return NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
+        }
+        return NSImage(size: NSSize(width: 100, height: 100), flipped: true) { rect in
             guard let c = NSGraphicsContext.current?.cgContext else { return false }
             c.scaleBy(x: rect.width / 100, y: rect.height / 100)
             CicadaLogo.drawIcon(c, unit: abs(c.ctm.a))
@@ -126,8 +160,14 @@ enum BrandImage {
     static func menuBar(live: Bool, badge: Badge = .none) -> NSImage {
         let img = NSImage(size: NSSize(width: 18, height: 16), flipped: true) { _ in
             guard let c = NSGraphicsContext.current?.cgContext else { return false }
-            c.translateBy(x: 1, y: 0.4); c.scaleBy(x: 0.19, y: 0.19); c.translateBy(x: -8, y: -16)
-            CicadaLogo.drawTemplate(c, color: CGColor(gray: 0, alpha: live ? 1 : 0.4))
+            if DevBuild.isNoo {
+                c.translateBy(x: 0.5, y: -0.5)
+                c.scaleBy(x: 0.17, y: 0.17)
+                CicadaLogo.drawNooTemplate(c, color: CGColor(gray: 0, alpha: live ? 1 : 0.4))
+            } else {
+                c.translateBy(x: 1, y: 0.4); c.scaleBy(x: 0.19, y: 0.19); c.translateBy(x: -8, y: -16)
+                CicadaLogo.drawTemplate(c, color: CGColor(gray: 0, alpha: live ? 1 : 0.4))
+            }
             return true
         }
         img.isTemplate = true

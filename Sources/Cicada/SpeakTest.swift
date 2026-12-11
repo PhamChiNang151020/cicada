@@ -231,6 +231,7 @@ final class SpeakTester: ObservableObject {
     static func sampleSentence(for code: String) -> String {
         switch VoiceCatalog.key(for: code) {
         case "zh": "我们下周三把方案定下来，然后再约一次评审。"
+        case "vi": "Thứ tư tuần sau mình chốt kế hoạch, rồi hẹn họp duyệt lại một lần nữa."
         case "ja": "来週の水曜日に計画を決めて、もう一度レビューしましょう。"
         case "ko": "다음 주 수요일에 계획을 확정하고 다시 검토합시다."
         case "es": "Cerremos el plan el próximo miércoles y luego hagamos otra revisión."

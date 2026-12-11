@@ -2405,7 +2405,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     private var popoverClickMonitor: Any?
     private lazy var menu = AppMenu(model: model)
     private lazy var mainToolbar = MainToolbar(model: model)
-    private lazy var nooToolbar = NooToolbarController(model: model)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.appearance = NSAppearance(named: .aqua)
@@ -2437,7 +2436,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
         if DevBuild.isNoo {
             UserDefaults.standard.set(true, forKey: "onboarded")
             if model.settings.displayMode != "bar" { model.setDisplayMode("bar") }
-            nooToolbar.show()
+            showMainWindow()
             model.overlay.reveal()
         } else if !UserDefaults.standard.bool(forKey: "onboarded") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
@@ -2498,9 +2497,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if DevBuild.isNoo {
-            nooToolbar.show()
+            showMainWindow()
             model.overlay.reveal()
-            NSApp.activate()
             return false
         }
         let open = [mainWindow, settingsWindow, onboardingWindow].compactMap { $0 }.filter { $0.isVisible || $0.isMiniaturized }

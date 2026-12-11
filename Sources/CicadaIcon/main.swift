@@ -127,32 +127,29 @@ func render(_ px: Int, dev: Bool, ios: Bool = false) -> Data {
     return rep.representation(using: .png, properties: [:])!
 }
 
-let teal = NSColor(srgbRed: 0.10, green: 0.55, blue: 0.58, alpha: 1)
+func nooIconSourceURL() -> URL {
+    let fromSource = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("Resources/noo-icon.png")
+    if FileManager.default.fileExists(atPath: fromSource.path) { return fromSource }
+    return URL(fileURLWithPath: "Resources/noo-icon.png")
+}
 
 func renderNoo(_ px: Int) -> Data {
+    let url = nooIconSourceURL()
+    guard let source = NSImage(contentsOf: url) else {
+        fputs("CicadaIcon: missing Noo icon at \(url.path)\n", stderr)
+        exit(1)
+    }
     let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8,
                                samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
                                bytesPerRow: 0, bitsPerPixel: 0)!
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-    let s = CGFloat(px) / 1024
-    let body = NSRect(x: 100 * s, y: 100 * s, width: 824 * s, height: 824 * s)
-    let squircle = NSBezierPath(roundedRect: body, xRadius: 185 * s, yRadius: 185 * s)
-    let shadow = NSShadow()
-    shadow.shadowBlurRadius = 20 * s
-    shadow.shadowOffset = NSSize(width: 0, height: -8 * s)
-    shadow.shadowColor = NSColor.black.withAlphaComponent(0.25)
-    shadow.set()
-    teal.setFill()
-    squircle.fill()
-    NSShadow().set()
-
-    let font = NSFont.systemFont(ofSize: 420 * s, weight: .heavy)
-    let text = NSAttributedString(string: "N", attributes: [
-        .font: font, .foregroundColor: NSColor.white,
-    ])
-    let size = text.size()
-    text.draw(at: NSPoint(x: body.midX - size.width / 2, y: body.midY - size.height / 2 - 20 * s))
+    NSGraphicsContext.current?.imageInterpolation = .high
+    let dest = NSRect(x: 0, y: 0, width: px, height: px)
+    source.draw(in: dest, from: NSRect(origin: .zero, size: source.size), operation: .copy, fraction: 1,
+                respectFlipped: false, hints: [.interpolation: NSImageInterpolation.high])
     NSGraphicsContext.restoreGraphicsState()
     return rep.representation(using: .png, properties: [:])!
 }

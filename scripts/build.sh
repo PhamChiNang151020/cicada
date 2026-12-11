@@ -41,6 +41,7 @@ if [[ "${NOO:-}" == 1 ]]; then
     -c "Set :CFBundleName Noo Listen" -c "Set :CFBundleDisplayName Noo Listen" \
     -c "Set :CFBundleDevelopmentRegion vi" \
     -c "Set :NSHumanReadableCopyright Copyright © 2026 Noo Listen (based on Cicada)" "$PLIST"
+  cp Resources/noo-icon.png "$APP/Contents/Resources/"
   for f in "$APP"/Contents/Resources/*.lproj/InfoPlist.strings; do
     [[ -f "$f" ]] || continue
     /usr/bin/sed -i '' -E 's/^(CFBundle(Display)?Name = ")([^"]*)";/\1Noo Listen";/' "$f"

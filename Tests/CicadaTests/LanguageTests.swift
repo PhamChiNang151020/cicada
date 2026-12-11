@@ -17,6 +17,10 @@ import Testing
         #expect(speakLocale(forLanguage: "vi") == "vi-VN")
     }
 
+    @Test func sourceLanguagesIncludeVietnamese() {
+        #expect(sourceLanguages.contains { $0.locale == "vi-VN" && $0.code == "vi" })
+    }
+
     @Test func cjkJoinsWithoutSpaces() {
         #expect(joiner(for: "zh-CN") == "")
         #expect(joiner(for: "ja") == "")
@@ -87,6 +91,16 @@ import Testing
         #expect(followSystemTarget(source: "ja", systemLanguages: ["ja-JP", "en-US"]) == "en")
         #expect(followSystemTarget(source: "zh-CN", systemLanguages: ["zh-Hans-CN"]) == "en")
         #expect(followSystemTarget(source: "en", systemLanguages: ["en-US"]) == "zh-CN")
+        #expect(followSystemTarget(source: "vi", systemLanguages: ["vi-VN"]) == "en")
+        #expect(followSystemTarget(source: "en", systemLanguages: ["vi-VN", "en-US"]) == "vi")
+    }
+
+    @Test func nooFollowsEnglishVietnamesePair() {
+        #expect(nooFollowTarget(source: nil) == "vi")
+        #expect(nooFollowTarget(source: "en") == "vi")
+        #expect(nooFollowTarget(source: "en-US") == "vi")
+        #expect(nooFollowTarget(source: "vi") == "en")
+        #expect(nooFollowTarget(source: "vi-VN") == "en")
     }
 
     @Test func speakLocaleComesFromMyLanguage() {

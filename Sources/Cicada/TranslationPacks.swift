@@ -34,12 +34,12 @@ enum TranslationPacks {
         }
     }
 
-    static func status(forTarget code: String) async -> TranslationPackStatus {
+    static func status(from source: String, to target: String) async -> TranslationPackStatus {
         #if canImport(Translation)
         if #available(macOS 26, *) {
-            let from = Locale.Language(identifier: appleCode(probeSourceCode))
-            let to = Locale.Language(identifier: appleCode(code))
-            if languageBase(code) == languageBase(probeSourceCode) { return .unsupported }
+            if languageBase(source) == languageBase(target) { return .unsupported }
+            let from = Locale.Language(identifier: appleCode(source))
+            let to = Locale.Language(identifier: appleCode(target))
             let result = await LanguageAvailability().status(from: from, to: to)
             switch result {
             case .installed: return .installed
@@ -50,6 +50,10 @@ enum TranslationPacks {
         }
         #endif
         return .unavailable
+    }
+
+    static func status(forTarget code: String) async -> TranslationPackStatus {
+        await status(from: probeSourceCode, to: code)
     }
 
     static func label(_ status: TranslationPackStatus) -> String {

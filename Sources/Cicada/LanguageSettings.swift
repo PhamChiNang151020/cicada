@@ -39,20 +39,26 @@ struct LanguageSettings: View {
                              value: settings.notesLanguage) { model.setNotesLanguage($0) }
                 }
             }
-            if !DevBuild.isNoo || settings.speakEnabled {
-                group(L("同声传译")) {
-                    SettingsRow(title: L("我说"), detail: settings.speakEnabled ? nil : L("同声传译还没打开")) {
-                        PillMenu(value: settings.speakFromLang.name, options: sourceLanguages.map { ($0.locale, $0.name) }) {
-                            settings.speakFrom = $0
-                            model.speakFromChanged()
-                        }
+            group(L("同声传译")) {
+                if DevBuild.isNoo {
+                    SettingsRow(title: L("把我说的翻译给对方"),
+                                detail: settings.speakEnabled ? L("按住说话键；麦克风与虚拟麦克风在侧栏“同声传译”") : L("打开后把你说的翻给对方听")) {
+                        Toggle("把我说的翻译给对方",
+                               isOn: Binding(get: { settings.speakEnabled }, set: { model.enableSpeaking($0) }))
+                            .toggleStyle(.switch).labelsHidden().controlSize(.small).tint(Palette.ink)
                     }
-                    SettingsRow(title: L("对方听到"), detail: L("跟随对方时，对方说什么语言就翻成什么"), divider: false) {
-                        PillMenu(value: settings.speakTo == "room" ? L("跟随对方（\(targetName(model.speak.targetCode))）") : targetName(settings.speakTo),
-                                 options: [("room", L("跟随对方"))] + targetLanguages.map { ($0.code, $0.name) }) {
-                            settings.speakTo = $0
-                            model.objectWillChange.send()
-                        }
+                }
+                SettingsRow(title: L("我说"), detail: settings.speakEnabled ? nil : L("同声传译还没打开")) {
+                    PillMenu(value: settings.speakFromLang.name, options: sourceLanguages.map { ($0.locale, $0.name) }) {
+                        settings.speakFrom = $0
+                        model.speakFromChanged()
+                    }
+                }
+                SettingsRow(title: L("对方听到"), detail: L("跟随对方时，对方说什么语言就翻成什么"), divider: false) {
+                    PillMenu(value: settings.speakTo == "room" ? L("跟随对方（\(targetName(model.speak.targetCode))）") : targetName(settings.speakTo),
+                             options: [("room", L("跟随对方"))] + targetLanguages.map { ($0.code, $0.name) }) {
+                        settings.speakTo = $0
+                        model.objectWillChange.send()
                     }
                 }
             }
@@ -88,28 +94,35 @@ struct LanguageSettings: View {
         }
     }
 
-    private var compactPackCodes: [String] {
-        var codes: [String] = []
-        if targetLanguages.contains(where: { $0.code == "vi" }) { codes.append("vi") }
+    private struct CompactPack: Identifiable {
+        var id: String { "\(from)->\(to)" }
+        let from: String
+        let to: String
+        var title: String { "\(targetName(from)) -> \(targetName(to))" }
+    }
+
+    private var compactPacks: [CompactPack] {
+        var packs = [CompactPack(from: "en", to: "vi"), CompactPack(from: "vi", to: "en")]
         let current = model.listen.resolvedTarget
-        if targetLanguages.contains(where: { $0.code == current }), current != "vi", current != "en" {
-            codes.append(current)
+        if targetLanguages.contains(where: { $0.code == current }),
+           current != "vi", current != "en" {
+            packs.append(CompactPack(from: "en", to: current))
         }
-        return codes
+        return packs
     }
 
     private var compactPackGroup: some View {
-        let codes = compactPackCodes
+        let packs = compactPacks
         return group(L("本机翻译语言包")) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(L("未下载时点右侧下载；也可在上面把“翻译成”设为 Tiếng Việt。"))
+                Text(L("英语与越南语都要下载；未下载时点右侧。听对方用“自动识别”，混合会议才能双向出字幕。"))
                     .font(.system(size: 12)).foregroundStyle(Palette.secondary)
                     .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 8)
-                ForEach(Array(codes.enumerated()), id: \.element) { i, code in
-                    let status = packStatus[code] ?? .unavailable
-                    let last = i == codes.count - 1
-                    SettingsRow(title: targetName(code), detail: packDetail(status), divider: !last) {
-                        packBadge(code, status)
+                ForEach(Array(packs.enumerated()), id: \.element.id) { i, pack in
+                    let status = packStatus[pack.id] ?? .unavailable
+                    let last = i == packs.count - 1
+                    SettingsRow(title: pack.title, detail: packDetail(status), divider: !last) {
+                        packBadge(pack.to, status, from: pack.from)
                     }
                 }
             }
@@ -126,7 +139,8 @@ struct LanguageSettings: View {
     }
 
     @ViewBuilder
-    private func packBadge(_ code: String, _ status: TranslationPackStatus) -> some View {
+    private func packBadge(_ code: String, _ status: TranslationPackStatus, from: String = TranslationPacks.probeSourceCode) -> some View {
+        let busyKey = "\(from)->\(code)"
         switch status {
         case .installed:
             Text(TranslationPacks.label(status))
@@ -136,9 +150,9 @@ struct LanguageSettings: View {
                 .background(Capsule().fill(Palette.okPale))
         case .needsDownload:
             Button {
-                requestDownload(code)
+                requestDownload(code, from: from)
             } label: {
-                Text(downloadBusy == code ? L("下载中…") : L("需要下载"))
+                Text(downloadBusy == busyKey ? L("下载中…") : L("需要下载"))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 10).frame(height: 24)
@@ -164,11 +178,11 @@ struct LanguageSettings: View {
         }
     }
 
-    private func requestDownload(_ code: String) {
+    private func requestDownload(_ code: String, from: String = TranslationPacks.probeSourceCode) {
         #if canImport(Translation)
         if #available(macOS 26, *) {
-            downloadBusy = code
-            downloadSource = TranslationPacks.appleCode(TranslationPacks.probeSourceCode)
+            downloadBusy = "\(from)->\(code)"
+            downloadSource = TranslationPacks.appleCode(from)
             downloadTarget = TranslationPacks.appleCode(code)
             downloadToken += 1
             return
@@ -180,8 +194,14 @@ struct LanguageSettings: View {
 
     private func refreshPackStatus() async {
         var next: [String: TranslationPackStatus] = [:]
-        for lang in targetLanguages {
-            next[lang.code] = await TranslationPacks.status(forTarget: lang.code)
+        if DevBuild.isNoo {
+            for pack in compactPacks {
+                next[pack.id] = await TranslationPacks.status(from: pack.from, to: pack.to)
+            }
+        } else {
+            for lang in targetLanguages {
+                next[lang.code] = await TranslationPacks.status(forTarget: lang.code)
+            }
         }
         packStatus = next
     }
@@ -270,7 +290,9 @@ struct LanguageSettings: View {
     }
 
     private var targetDetail: String {
-        settings.target == "system" ? L("对方说的正是系统语言时，翻成系统里的另一种") : L("对方说的就是这种语言时不翻译")
+        if settings.target != "system" { return L("对方说的就是这种语言时不翻译") }
+        if DevBuild.isNoo { return L("英语译成越南语，越南语译成英语") }
+        return L("对方说的正是系统语言时，翻成系统里的另一种")
     }
 
     private var sourceTitle: String {

@@ -237,9 +237,10 @@ final class AppSettings: ObservableObject {
         speakEnabled = defaults.bool(forKey: "speakEnabled")
         speakConfirmed = defaults.object(forKey: "speakConfirmed") as? Bool ?? defaults.bool(forKey: "speakEnabled")
         speakFrom = defaults.string(forKey: "speakFrom")
-            ?? speakLocale(forLanguage: Cicada.myLanguage(systemLanguages: Locale.preferredLanguages))
+            ?? (DevBuild.isNoo ? "vi-VN"
+               : speakLocale(forLanguage: Cicada.myLanguage(systemLanguages: Locale.preferredLanguages)))
         speakHandsFree = defaults.bool(forKey: "speakHandsFree")
-        speakTo = defaults.string(forKey: "speakTo") ?? "room"
+        speakTo = defaults.string(forKey: "speakTo") ?? (DevBuild.isNoo ? "en" : "room")
         speakOutput = defaults.string(forKey: "speakOutput") ?? ""
         autoSystemMic = defaults.object(forKey: "autoSystemMic") as? Bool ?? true
         speakMic = defaults.string(forKey: "speakMic") ?? ""
@@ -358,14 +359,21 @@ final class AppSettings: ObservableObject {
     }
 
     func resolvedTarget(source: String?) -> String {
-        target == "system" ? followSystemTarget(source: source, systemLanguages: Locale.preferredLanguages) : target
+        guard target == "system" else { return target }
+        return DevBuild.isNoo
+            ? nooFollowTarget(source: source)
+            : followSystemTarget(source: source, systemLanguages: Locale.preferredLanguages)
     }
 
     var myLanguage: String {
-        target == "system" ? Cicada.myLanguage(systemLanguages: Locale.preferredLanguages) : target
+        if target != "system" { return target }
+        return DevBuild.isNoo ? "vi" : Cicada.myLanguage(systemLanguages: Locale.preferredLanguages)
     }
 
     func systemTargetDescription() -> String {
+        if DevBuild.isNoo {
+            return ["vi", "en"].map(targetName).joined(separator: " / ")
+        }
         let prefs = Locale.preferredLanguages
         let mine = Cicada.myLanguage(systemLanguages: prefs)
         return [mine, followSystemTarget(source: mine, systemLanguages: prefs)].map(targetName).joined(separator: " / ")

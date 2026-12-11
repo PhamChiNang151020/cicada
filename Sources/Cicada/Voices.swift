@@ -97,6 +97,7 @@ enum VoiceCatalog {
     static func sample(for language: String) -> String {
         switch key(for: language) {
         case "zh": "谢谢大家。我们来看一下上线时间表，并确定谁负责麦克风测试。"
+        case "vi": "Cảm ơn mọi người. Mình xem lịch ra mắt và chốt ai lo phần kiểm tra micro."
         case "ja": "皆さん、ありがとうございます。発売スケジュールを確認しましょう。"
         case "ko": "감사합니다. 출시 일정을 함께 확인해 보겠습니다."
         case "es": "Gracias a todos. Revisemos el calendario de lanzamiento."

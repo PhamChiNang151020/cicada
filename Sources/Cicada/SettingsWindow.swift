@@ -396,8 +396,8 @@ struct SettingsView: View {
     @ObservedObject var installer: VirtualMicInstaller
     @State private var advancedOpen = false
 
-    private static let nooPrimary: [SettingsSection] = [.overlay, .language, .records]
-    private static let nooAdvanced: [SettingsSection] = [.words, .speak, .ai]
+    private static let nooPrimary: [SettingsSection] = [.overlay, .language, .speak, .records]
+    private static let nooAdvanced: [SettingsSection] = [.words, .ai]
 
     var body: some View {
         HStack(spacing: 0) {
